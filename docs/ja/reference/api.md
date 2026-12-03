@@ -59,6 +59,8 @@
 
 ::: sopran.missions.artemis.mission.Artemis
 
+::: sopran.missions.ace.mission.Ace
+
 ::: sopran.missions.lunar_prospector.mission.LunarProspector
 
 ::: sopran.missions.omni.hourly.Omni

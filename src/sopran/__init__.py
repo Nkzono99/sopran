@@ -60,6 +60,7 @@ from sopran.core.project import Project
 from sopran.core.sources import source_names
 from sopran.frames import FrameContext, FrameTransformPlan, normalize_frame
 from sopran.maps import RasterLayer, RasterSpec, Region
+from sopran.missions.ace import Ace
 from sopran.missions.apollo import Apollo
 from sopran.missions.artemis import Artemis
 from sopran.missions.blue_ghost import BlueGhost
@@ -77,6 +78,7 @@ from . import config as config
 if TYPE_CHECKING:
     from . import experimental as experimental
 
+    ace: Ace
     artemis: Artemis
     apollo: Apollo
     blue_ghost: BlueGhost
@@ -116,6 +118,8 @@ __all__ = [
     "GuidePage",
     "InfoPage",
     "AlignmentResult",
+    "Ace",
+    "ace",
     "BlueGhost",
     "Chandrayaan1",
     "Chandrayaan3",

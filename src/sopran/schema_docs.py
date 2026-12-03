@@ -9,6 +9,7 @@ from sopran.core.schema import InstrumentSchema
 
 def builtin_schemas() -> tuple[InstrumentSchema, ...]:
     from sopran.bodies.moon import MOON_SURFACE_SCHEMA
+    from sopran.missions.ace.mission import ACE_MAG_SCHEMA, ACE_SWEPAM_SCHEMA
     from sopran.missions.artemis.mission import (
         ARTEMIS_ESA_SCHEMA,
         ARTEMIS_FGM_SCHEMA,
@@ -45,6 +46,8 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         ARTEMIS_STATE_SCHEMA,
         WIND_MFI_SCHEMA,
         WIND_SWE_SCHEMA,
+        ACE_MAG_SCHEMA,
+        ACE_SWEPAM_SCHEMA,
         ROLSES_SCHEMA,
         LMS_SCHEMA,
         SWIM_SCHEMA,

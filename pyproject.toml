@@ -58,6 +58,10 @@ kaguya = [
   "spiceypy>=6.0",
   "xarray>=2024.3",
 ]
+ace = [
+  "cdflib>=1.3",
+  "xarray>=2024.3",
+]
 artemis = [
   "cdflib>=1.3",
   "xarray>=2024.3",

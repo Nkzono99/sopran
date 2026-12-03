@@ -11,6 +11,8 @@ from sopran.core.schema import InstrumentSchema, VariableSchema
 from sopran.core.time import TimeRange
 
 if TYPE_CHECKING:
+    import xarray as xr
+
     from sopran.core.plotting import PlotItem, PlotResult, QuicklookResult
 
 DEFAULT_MAX_POLARS_ROWS = 10_000_000
@@ -144,6 +146,24 @@ class SopranArray:
 
     def mean(self, *args: Any, **kwargs: Any) -> SopranArray:
         return self._with_xarray(self.to_xarray().mean(*args, **kwargs))
+
+    def vector_magnitude(self) -> SopranArray:
+        """Euclidean magnitude per time record, retaining missing vectors and source files."""
+        from sopran.core.vectors import vector_magnitude
+
+        return vector_magnitude(self)
+
+    def minimum_variance(self) -> xr.Dataset:
+        """Find the maximum, intermediate and minimum variance axes of this interval.
+
+        At least three complete vectors are required. Rows of ``basis`` are unit
+        directions in the source frame. ``rotated`` projects the uncentered input
+        onto them. Axes with numerically tied eigenvalues have NaN directions
+        and projections and are marked by ``axis_resolved=False``.
+        """
+        from sopran.core.vectors import minimum_variance
+
+        return minimum_variance(self)
 
     def resample(self, *args: Any, **kwargs: Any) -> SopranArrayResampler:
         return SopranArrayResampler(

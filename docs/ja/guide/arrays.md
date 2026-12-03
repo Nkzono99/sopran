@@ -55,9 +55,27 @@ pas.rebin(bins={
 `reduction`の既定は`"sum"`です。カウントは足し合わせ、フラックスのように平均すべき量は`"mean"`を指定してください。
 ほかに`"median"`、`"min"`、`"max"`、`"count"`を使えます。
 
+## 3成分ベクトルの大きさと最小分散方向を求める
+
+磁場が回転する区間では、最小分散解析（MVA）で変動が最も小さい方向を調べられます。直交3成分の時系列なら、衛星を問わず同じ呼び方です。[PySPEDASのMVA](https://pyspedas.readthedocs.io/en/stable/coords.html#minimum-variance-mva-coordinates)
+
+```python
+view = spn.view(time=spn.period("2008-02-01T00:00", "2008-02-01T00:15"))
+field = view.ace.mag.magnetic_field.load()
+good = field.where(field.to_xarray().data_quality == 0)
+strength = good.vector_magnitude()                # 元の単位と時刻を持つSopranArray
+mva = good.minimum_variance()                     # xarray.Dataset
+normal = mva.basis.sel(axis="minimum")             # 元の座標系で表した単位ベクトル
+normal_component = mva.rotated.sel(axis="minimum")
+```
+
+MVAは3成分すべてが有限の観測を等しい重みで使い、平均を引いて共分散を計算します（分母は有効件数、最低3件）。`eigenvalue`は最大・中間・最小の順です。`basis`は各軸を行に持ち、`rotated`は平均を引く前の観測ベクトルをその軸に射影した値です。どれか1成分が欠けた時刻は大きさも射影もNaNとなり、`valid_sample`で識別できます。
+
+最大・最小分散軸では絶対値が最大の成分を正に取り、中間軸は右手系を完成する向きに取ります。標準の成分名はx・y・z順、他の直交系では入力順を使います。固有値の差が最大固有値の`64 * float64の機械イプシロン`倍以下なら、対応する軸は`axis_resolved=False`、方向と射影はNaNです。この判定は数値上の縮退を示します。境界面の法線として解釈する際は、固有値の分離と解析区間への依存も確認してください。
+
 ## 処理履歴
 
-`rebin`、`resample`、`peak_trace`、`resample_like`、`transform`は、操作名と引数を
+`rebin`、`resample`、`peak_trace`、`resample_like`、`transform`、`vector_magnitude`は、操作名と引数を
 `metadata["operations"]`に追記します。
 
 ```python

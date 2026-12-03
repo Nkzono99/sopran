@@ -42,7 +42,7 @@ but nothing else. Each extra contains only the packages SOPRAN actually imports 
 |---|---|---|
 | `kaguya` | Loading PACE, LMAG, and LRS; SPICE geometry | `cdflib`, `polars`, `pyarrow`, `scipy`, `spiceypy`, `xarray` |
 | `artemis` | Retrieving and reading ARTEMIS (THEMIS-B, C) CDF files | `cdflib`, `xarray` |
-| `wind`, `im1` | Wind or IM-1 CDF files | `cdflib`, `xarray` |
+| `ace`, `wind`, `im1` | ACE, Wind or IM-1 CDF files | `cdflib`, `xarray` |
 | `blue-ghost` | Blue Ghost 1 LMS time series | `xarray` |
 | `chandrayaan1` | SARA PDS3 and M³ reflectance | `pvl`, `rasterio`, `xarray` |
 | `pds` | Apollo, LADEE, RAMBHA-LP and Lunar Prospector GRS/NS PDS4 products | `pds4-tools`, `xarray` |

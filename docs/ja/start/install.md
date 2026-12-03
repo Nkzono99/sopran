@@ -43,7 +43,7 @@ python3.14 -m venv .venv
 |---|---|---|
 | `kaguya` | PACE・LMAG・LRSの読み込み、SPICEによる幾何計算 | `cdflib`, `polars`, `pyarrow`, `scipy`, `spiceypy`, `xarray` |
 | `artemis` | ARTEMIS（THEMIS-B・C）のCDFの取得と読み込み | `cdflib`, `xarray` |
-| `wind`, `im1` | WindまたはIM-1のCDF | `cdflib`, `xarray` |
+| `ace`, `wind`, `im1` | ACE・Wind・IM-1のCDF | `cdflib`, `xarray` |
 | `blue-ghost` | Blue Ghost 1 LMSの時系列 | `xarray` |
 | `chandrayaan1` | SARAのPDS3とM³反射率 | `pvl`, `rasterio`, `xarray` |
 | `pds` | Apollo、LADEE、RAMBHA-LP、Lunar Prospector GRS・NSのPDS4 | `pds4-tools`, `xarray` |

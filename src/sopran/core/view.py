@@ -14,6 +14,7 @@ from sopran.maps import Region
 if TYPE_CHECKING:
     from sopran.bodies.moon import Moon
     from sopran.core.project import Project
+    from sopran.missions.ace import Ace
     from sopran.missions.apollo import Apollo
     from sopran.missions.artemis import Artemis
     from sopran.missions.blue_ghost import BlueGhost
@@ -154,6 +155,10 @@ class View:
     @property
     def omni(self) -> Omni:
         return cast("Omni", self.source("omni"))
+
+    @property
+    def ace(self) -> Ace:
+        return cast("Ace", self.source("ace"))
 
     @property
     def wind(self) -> Wind:

@@ -137,6 +137,23 @@
 | velocity | time, component | km/s |  | GSE |  | SWE solar wind velocity. |
 | thermal_speed | time | km/s |  |  |  | SWE most probable proton thermal speed. |
 
+## ace / mag
+
+| name | dims | units | dtype | frame | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | GSE |  |  |
+| magnetic_field_magnitude | time | nT |  |  |  | Provider's mean field magnitude. |
+
+## ace / swepam
+
+| name | dims | units | dtype | frame | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- |
+| proton_density | time | cm^-3 |  |  |  |  |
+| velocity | time, component | km/s |  | GSE |  |  |
+| proton_speed | time | km/s |  |  |  |  |
+| radial_proton_temperature | time | K |  |  |  |  |
+| spacecraft_position | time, component | km |  | GSE |  | ACE position relative to Earth's center at the SWEPAM observation time. |
+
 ## im1 / rolses
 
 | name | dims | units | dtype | frame | aliases | description |

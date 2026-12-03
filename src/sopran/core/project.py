@@ -26,6 +26,7 @@ from sopran.maps import Region
 
 if TYPE_CHECKING:
     from sopran.bodies.moon import Moon
+    from sopran.missions.ace import Ace
     from sopran.missions.apollo import Apollo
     from sopran.missions.artemis import Artemis
     from sopran.missions.blue_ghost import BlueGhost
@@ -115,6 +116,10 @@ class Project:
     @property
     def ladee(self) -> Ladee:
         return self.view().ladee
+
+    @property
+    def ace(self) -> Ace:
+        return self.view().ace
 
     @property
     def wind(self) -> Wind:
@@ -422,6 +427,10 @@ class Case:
     @property
     def ladee(self) -> Ladee:
         return self._view.ladee
+
+    @property
+    def ace(self) -> Ace:
+        return self._view.ace
 
     @property
     def wind(self) -> Wind:

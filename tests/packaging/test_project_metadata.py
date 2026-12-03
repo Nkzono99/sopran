@@ -51,6 +51,7 @@ def test_extras_list_only_packages_that_sopran_imports() -> None:
     imported = _imported_top_level_modules(Path("src/sopran"))
 
     assert set(optional_dependencies) == {
+        "ace",
         "analysis",
         "artemis",
         "blue-ghost",

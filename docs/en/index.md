@@ -48,6 +48,7 @@ to saving a plot together with its analysis conditions. The other pages are refe
 |---|---|---|
 | `spn.kaguya` | PACE (electrons, ions), LMAG (magnetic field), LRS (radio and plasma waves), orbit geometry | [KAGUYA](data/kaguya/index.md) |
 | `spn.artemis` | P1/P2 FGM magnetic field, ESA ion and electron fluxes and moments | [ARTEMIS](data/artemis.md) |
+| `spn.ace` | MAG field, SWEPAM solar wind plasma and spacecraft position near L1 | [ACE](data/ace.md) |
 | `spn.lunar_prospector` | MAG (field, position), ER (omnidirectional and 3-D electron flux) | [Lunar Prospector](data/lunar-prospector.md) |
 | `spn.omni` | Hourly solar wind and geomagnetic indices, plus 1- and 5-minute values (HRO, HRO2) | [OMNI](data/omni.md) |
 | `spn.moon` | DEM, surface magnetic field (SVM), solar zenith angle, shadow, magnetic anomaly catalog | [Moon Maps](data/moon/index.md) |

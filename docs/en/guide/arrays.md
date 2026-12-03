@@ -55,9 +55,27 @@ pas.rebin(bins={
 `reduction` defaults to `"sum"`. Counts add up; use `"mean"` for quantities such as flux that should be averaged.
 `"median"`, `"min"`, `"max"`, and `"count"` are also available.
 
+## Find vector magnitudes and minimum-variance directions
+
+Minimum variance analysis (MVA) identifies the direction of least variation across a field rotation. The same methods work on any time series with three orthogonal Cartesian components. [PySPEDAS MVA](https://pyspedas.readthedocs.io/en/stable/coords.html#minimum-variance-mva-coordinates)
+
+```python
+view = spn.view(time=spn.period("2008-02-01T00:00", "2008-02-01T00:15"))
+field = view.ace.mag.magnetic_field.load()
+good = field.where(field.to_xarray().data_quality == 0)
+strength = good.vector_magnitude()                # SopranArray with original units and times
+mva = good.minimum_variance()                     # xarray.Dataset
+normal = mva.basis.sel(axis="minimum")             # unit vector in the source frame
+normal_component = mva.rotated.sel(axis="minimum")
+```
+
+MVA gives equal weight to each complete finite vector and calculates the covariance about their mean, dividing by the number of valid records (at least three). The `eigenvalue` array is ordered from maximum to minimum variance. Each row of `basis` is an axis. The `rotated` series projects the original, uncentered observations onto those axes. Incomplete vectors give NaN for both their magnitude and their projections and can be identified with `valid_sample`.
+
+The largest absolute component of each outer axis is positive. The intermediate axis completes the right-handed basis. Standard component labels are ordered x, y, z. Other Cartesian systems use input component order. When an eigenvalue gap is at most 64 times float64 machine epsilon times the largest eigenvalue, affected axes have `axis_resolved=False` and NaN directions and projections. This flag identifies numerical degeneracy. To interpret the minimum axis as a boundary normal, also examine eigenvalue separation and sensitivity to interval selection.
+
 ## Processing history
 
-`rebin`, `resample`, `peak_trace`, `resample_like`, and `transform` append the operation and its arguments to
+`rebin`, `resample`, `peak_trace`, `resample_like`, `transform`, and `vector_magnitude` append the operation and its arguments to
 `metadata["operations"]`.
 
 ```python

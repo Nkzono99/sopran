@@ -2,25 +2,19 @@
 
 from __future__ import annotations
 
-import re
-import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
 import numpy as np
 
-from sopran.core.archive import (
-    ArchiveFiles,
-    list_archive_files,
-    newest_local_version,
-    newest_version,
-)
+from sopran.core.archive import ArchiveFiles
 from sopran.core.cdf import cdf_epoch, cdf_values, open_cdf
 from sopran.core.config import DownloadMode, resolve_download_mode
 from sopran.core.data import SopranArray
-from sopran.core.errors import DatasetNotFoundError, DecodeError
+from sopran.core.errors import DecodeError
 from sopran.core.schema import InstrumentSchema, VariableSchema
+from sopran.core.spdf import daily_cdf_paths, select_cdf_interval
 from sopran.core.store import Store
 from sopran.core.time import TimeRange
 
@@ -63,8 +57,9 @@ class WindVariable:
     def schema(self) -> VariableSchema:
         return self.schema_definition
 
-    def _directory(self, year: str) -> str:
-        return f"swe/swe_k0/{year}" if self.dataset == "wi_k0_swe" else f"mfi/mfi_h0/{year}"
+    @property
+    def _directory(self) -> str:
+        return "swe/swe_k0" if self.dataset == "wi_k0_swe" else "mfi/mfi_h0"
 
     def plan(self, time: TimeRange | None = None) -> WindLoadPlan:
         selected = time if time is not None else self.mission.time
@@ -74,7 +69,7 @@ class WindVariable:
             self.dataset.upper(),
             selected,
             tuple(
-                _BASE + self._directory(year) + "/"
+                f"{_BASE}{self._directory}/{year}/"
                 for year in sorted({d[:4] for d in selected.days()})
             ),
         )
@@ -88,49 +83,13 @@ class WindVariable:
     ) -> SopranArray:
         """Return native UTC records and any corresponding provider quality flags."""
 
-        import xarray as xr
-
         selected = self.plan(time).time
-        if missing not in {"empty", "warn", "error"}:
-            raise ValueError("missing must be 'empty', 'warn', or 'error'")
         policy = self.mission.download if download is None else resolve_download_mode(download)
-        files = self.mission.files
-        paths: list[Path] = []
-        arrays: list[xr.DataArray] = []
-        listings: dict[str, tuple[str, ...]] = {}
-        absent: list[str] = []
-        for day in selected.days():
-            directory = self._directory(day[:4])
-            pattern = re.compile(rf"{self.dataset}_{day.replace('-', '')}_v(\d+)\.cdf")
-            name = (
-                None
-                if policy == "always"
-                else newest_local_version(files.locations(directory), pattern)
-            )
-            if policy == "always" or (name is None and policy == "missing"):
-                if directory not in listings:
-                    listings[directory] = list_archive_files(f"{_BASE}{directory}/")
-                name = newest_version(listings[directory], pattern)
-            path = None if name is None else files.fetch(f"{directory}/{name}", download=policy)
-            if path is None:
-                absent.append(day)
-                continue
-            paths.append(path)
-            arrays.append(self._read(path))
-        if absent and missing != "empty":
-            message = (
-                f"{self.dataset.upper()} has no file for {len(absent)} days: "
-                f"{', '.join(absent[:5])}"
-            )
-            if missing == "error":
-                raise DatasetNotFoundError(message)
-            warnings.warn(message, UserWarning, stacklevel=2)
-        if arrays:
-            data = xr.concat(arrays, dim="time").sortby("time")
-            start = np.datetime64(selected.start.replace(tzinfo=None), "ns")
-            stop = np.datetime64(selected.stop.replace(tzinfo=None), "ns")
-            times = data.time.values
-            data = data.isel(time=np.flatnonzero((times >= start) & (times < stop)))
+        paths = daily_cdf_paths(
+            self.mission.files, self._directory, self.dataset, selected, policy, missing
+        )
+        if paths:
+            data = select_cdf_interval([self._read(path) for path in paths], selected)
         else:
             data = self._array(
                 np.empty((0, 3) if self.schema().dims == _XYZ else 0),
