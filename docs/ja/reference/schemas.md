@@ -114,6 +114,56 @@
 | ion_density | time | cm^-3 |  |  |  | ESA ground-processed ion density moment. |
 | ion_velocity | time, component | km/s |  | GSE | ion_bulk_velocity | ESA ground-processed ion bulk velocity moment in GSE. |
 | electron_density | time | cm^-3 |  |  |  | ESA ground-processed electron density moment. |
+| ion_data_quality | time | 1 |  |  |  | Native ESA ion moment quality flags (0 is good; missing flags are NaN). |
+| electron_data_quality | time | 1 |  |  |  | Native ESA electron moment quality flags (0 is good; missing flags are NaN). |
+
+## artemis / state
+
+| name | dims | units | dtype | frame | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- |
+| position | time, component | km |  | SSE |  | THEMIS state position relative to the Moon centre in SSE coordinates. |
+
+## wind / mfi
+
+| name | dims | units | dtype | frame | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | GSE |  | MFI one-minute mean magnetic field. |
+
+## wind / swe
+
+| name | dims | units | dtype | frame | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- |
+| proton_density | time | cm^-3 |  |  |  | SWE proton density. |
+| velocity | time, component | km/s |  | GSE |  | SWE solar wind velocity. |
+| thermal_speed | time | km/s |  |  |  | SWE most probable proton thermal speed. |
+
+## im1 / rolses
+
+| name | dims | units | dtype | frame | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- |
+| power_spectral_density | time, frequency | mV^2/(m^2 Hz) |  |  |  |  |
+| voltage | time, frequency | mV |  |  |  |  |
+
+## blue_ghost / lms
+
+| name | dims | units | dtype | frame | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | Blue Ghost local east-north-up |  | Calibrated LMS magnetic field in local east, north and up components. |
+| electric_field | time, component | mV/m |  | Blue Ghost local east-north-up |  | Calibrated horizontal LMS electric field derived from differential voltages. |
+
+## chandrayaan1 / sara.swim
+
+| name | dims | units | dtype | frame | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- |
+| scaling_counts | time, scaling_bin | count |  |  |  | SARA EDR scaling matrix values in archive column order. |
+| accumulation_counts | time, accumulation_bin | count |  |  |  | SARA EDR accumulation matrix values in archive column order. |
+
+## chandrayaan1 / sara.cena
+
+| name | dims | units | dtype | frame | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- |
+| scaling_counts | time, scaling_bin | count |  |  |  | SARA EDR scaling matrix values in archive column order. |
+| accumulation_counts | time, accumulation_bin | count |  |  |  | SARA EDR accumulation matrix values in archive column order. |
 
 ## lunar_prospector / mag
 
@@ -130,7 +180,8 @@
 | name | dims | units | dtype | frame | aliases | description |
 | --- | --- | --- | --- | --- | --- | --- |
 | electron_flux | time, energy_bin | 1/(cm^2 s sr eV) |  |  |  | ~80-s omnidirectional differential electron number flux in 15 energy bins; 'energy' is the (time, energy_bin) table in effect, in eV. |
-| electron_flux_3d | time, energy_bin, look | 1/(cm^2 s sr eV) |  |  |  | 3-D electron spectra (15 energies x 88 look directions per ~80-s spectrum) with theta, phi and the despun-spacecraft field as coordinates. |
+| electron_flux_high_res | time, energy_bin | 1/(cm^2 s sr eV) |  |  |  | ~5-s omnidirectional electron number flux in two changing energy bins. |
+| electron_flux_3d | time, energy_bin, look | 1/(cm^2 s sr eV) |  |  |  | 3-D electron spectra (15 energies x 88 look directions per ~80-s spectrum) with theta, phi, velocity pitch angle and the despun-spacecraft field. |
 
 ## moon / surface
 
@@ -141,6 +192,7 @@
 | shadow | lat, lon | fraction | float64 | Moon body-fixed | shadow_map, shadow_fraction | Shadow or shadow-fraction map computed with SZA-threshold or terrain-ray DEM horizon classification. |
 | illumination | lat, lon | fraction | float64 | Moon body-fixed | illumination_map, visibility | Illumination or visibility fraction derived from solar geometry. |
 | sza | lat, lon | deg | float64 | Moon body-fixed | solar_zenith_angle | Solar zenith angle on the lunar surface. |
+| surface_temperature | lat, lon | K | float64 | Moon body-fixed |  | Diviner GCP bolometric brightness temperature in one local-time bin. |
 
 ## omni / hro_5min
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 from sopran.core.config import DownloadMode, resolve_download_mode
 from sopran.core.pages import GuidePage, InfoPage
@@ -10,6 +10,10 @@ from sopran.core.store import Store
 from sopran.maps.raster import RasterLayer
 
 from . import guides, loaders
+from .diviner import DivinerTemperature
+from .diviner_rdr import DivinerRdr
+from .grail import GrailGravity
+from .lp_spectrometers import LpAbundanceMap, LpNeutronMap
 from .models import SurfacePlan, format_list
 from .parameters import surface_parameters
 from .schema import MOON_SURFACE_SCHEMA
@@ -24,6 +28,25 @@ if TYPE_CHECKING:
 
 # Products whose geometry depends on an epoch and, without an explicit Sun vector, SPICE.
 _TIME_DEPENDENT_PRODUCTS = frozenset({"shadow", "illumination", "sza"})
+_SurfaceProduct = Literal[
+    "dem",
+    "elevation",
+    "height",
+    "svm",
+    "surface_vector_map",
+    "svm_tsunakawa2015",
+    "tsunakawa_svm2015",
+    "svm_ravat2020",
+    "lunar_magnetic_anomaly",
+    "shadow",
+    "shadow_map",
+    "shadow_fraction",
+    "illumination",
+    "illumination_map",
+    "visibility",
+    "sza",
+    "solar_zenith_angle",
+]
 
 
 class Moon:
@@ -70,6 +93,11 @@ class Moon:
             units="nT",
         )
         self.svm = self.svm_tsunakawa2015
+        self.surface_temperature = DivinerTemperature(self)
+        self.diviner_rdr = DivinerRdr(self)
+        self.gravity = GrailGravity(self)
+        self.lp_abundance = LpAbundanceMap(self)
+        self.lp_neutrons = LpNeutronMap(self)
         self.shadow = SurfaceEndpoint(self, "shadow", "Shadow map")
         self.illumination = SurfaceEndpoint(self, "illumination", "Illumination map")
         self.sza = SurfaceEndpoint(self, "sza", "Solar zenith angle")
@@ -85,6 +113,10 @@ class Moon:
             title="Moon",
             lines=(
                 "dem: digital elevation model endpoint",
+                "surface_temperature: Diviner GCP temperature by local time",
+                "diviner_rdr: Diviner detector observations and footprints",
+                "gravity: GRAIL GL0420A radial gravity model",
+                "lp_abundance, lp_neutrons: Lunar Prospector surface maps",
                 "svm: default Tsunakawa lunar magnetic anomaly SVM endpoint",
                 "svm_tsunakawa2015: explicit Tsunakawa SVM endpoint",
                 "svm_ravat2020: Ravat et al. 2020 surface field (component=total/br/btheta/bphi)",
@@ -92,8 +124,7 @@ class Moon:
                 "shadow: SZA-threshold and terrain-ray shadow map endpoint",
                 "illumination: SZA-threshold illumination map endpoint",
                 "sza: solar zenith angle endpoint with explicit or SPICE Sun geometry",
-                "schema: "
-                + format_list(variable.name for variable in self.schema().variables),
+                "schema: " + format_list(variable.name for variable in self.schema().variables),
             ),
         )
 
@@ -127,9 +158,19 @@ class Moon:
 
         return magnetic_anomalies(catalog, name=name, near=near, radius_deg=radius_deg)
 
-    def map(self, product: str) -> SurfaceEndpoint:
-        endpoints = {
+    @overload
+    def map(self, product: _SurfaceProduct) -> SurfaceEndpoint: ...
+
+    @overload
+    def map(self, product: Literal["surface_temperature"]) -> DivinerTemperature: ...
+
+    @overload
+    def map(self, product: str) -> SurfaceEndpoint | DivinerTemperature: ...
+
+    def map(self, product: str) -> SurfaceEndpoint | DivinerTemperature:
+        endpoints: dict[str, SurfaceEndpoint | DivinerTemperature] = {
             "dem": self.dem,
+            "surface_temperature": self.surface_temperature,
             "svm": self.svm,
             "svm_tsunakawa2015": self.svm_tsunakawa2015,
             "svm_ravat2020": self.svm_ravat2020,

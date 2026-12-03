@@ -27,10 +27,17 @@ from sopran.maps import Region
 
 if TYPE_CHECKING:
     from sopran.bodies.moon import Moon
+    from sopran.missions.apollo import Apollo
     from sopran.missions.artemis import Artemis
+    from sopran.missions.blue_ghost import BlueGhost
+    from sopran.missions.chandrayaan1 import Chandrayaan1
+    from sopran.missions.chandrayaan3 import Chandrayaan3
+    from sopran.missions.im1 import Im1
     from sopran.missions.kaguya import Kaguya
+    from sopran.missions.ladee import Ladee
     from sopran.missions.lunar_prospector import LunarProspector
     from sopran.missions.omni import Omni
+    from sopran.missions.wind import Wind
 
 
 @dataclass(frozen=True)
@@ -85,6 +92,34 @@ class Project:
     @property
     def lunar_prospector(self) -> LunarProspector:
         return self.view().lunar_prospector
+
+    @property
+    def blue_ghost(self) -> BlueGhost:
+        return self.view().blue_ghost
+
+    @property
+    def chandrayaan1(self) -> Chandrayaan1:
+        return self.view().chandrayaan1
+
+    @property
+    def apollo(self) -> Apollo:
+        return self.view().apollo
+
+    @property
+    def chandrayaan3(self) -> Chandrayaan3:
+        return self.view().chandrayaan3
+
+    @property
+    def im1(self) -> Im1:
+        return self.view().im1
+
+    @property
+    def ladee(self) -> Ladee:
+        return self.view().ladee
+
+    @property
+    def wind(self) -> Wind:
+        return self.view().wind
 
     @property
     def omni(self) -> Omni:
@@ -364,6 +399,34 @@ class Case:
     @property
     def lunar_prospector(self) -> LunarProspector:
         return self._view.lunar_prospector
+
+    @property
+    def blue_ghost(self) -> BlueGhost:
+        return self._view.blue_ghost
+
+    @property
+    def chandrayaan1(self) -> Chandrayaan1:
+        return self._view.chandrayaan1
+
+    @property
+    def apollo(self) -> Apollo:
+        return self._view.apollo
+
+    @property
+    def chandrayaan3(self) -> Chandrayaan3:
+        return self._view.chandrayaan3
+
+    @property
+    def im1(self) -> Im1:
+        return self._view.im1
+
+    @property
+    def ladee(self) -> Ladee:
+        return self._view.ladee
+
+    @property
+    def wind(self) -> Wind:
+        return self._view.wind
 
     @property
     def omni(self) -> Omni:

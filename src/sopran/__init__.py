@@ -60,10 +60,17 @@ from sopran.core.project import Project
 from sopran.core.sources import source_names
 from sopran.frames import FrameContext, FrameTransformPlan, normalize_frame
 from sopran.maps import RasterLayer, RasterSpec, Region
+from sopran.missions.apollo import Apollo
 from sopran.missions.artemis import Artemis
+from sopran.missions.blue_ghost import BlueGhost
+from sopran.missions.chandrayaan1 import Chandrayaan1
+from sopran.missions.chandrayaan3 import Chandrayaan3
+from sopran.missions.im1 import Im1
 from sopran.missions.kaguya import Kaguya
+from sopran.missions.ladee import Ladee
 from sopran.missions.lunar_prospector import LunarProspector
 from sopran.missions.omni import Omni
+from sopran.missions.wind import Wind
 
 from . import config as config
 
@@ -71,10 +78,17 @@ if TYPE_CHECKING:
     from . import experimental as experimental
 
     artemis: Artemis
+    apollo: Apollo
+    blue_ghost: BlueGhost
+    chandrayaan1: Chandrayaan1
+    chandrayaan3: Chandrayaan3
+    im1: Im1
     kaguya: Kaguya
+    ladee: Ladee
     lunar_prospector: LunarProspector
     moon: Moon
     omni: Omni
+    wind: Wind
 
 __version__ = "0.0.0"
 
@@ -102,7 +116,11 @@ __all__ = [
     "GuidePage",
     "InfoPage",
     "AlignmentResult",
+    "BlueGhost",
+    "Chandrayaan1",
+    "Chandrayaan3",
     "Artemis",
+    "Apollo",
     "BackendError",
     "ConfigError",
     "config",
@@ -119,13 +137,23 @@ __all__ = [
     "InstrumentSchema",
     "Kaguya",
     "artemis",
+    "apollo",
+    "blue_ghost",
+    "chandrayaan1",
+    "chandrayaan3",
+    "Im1",
+    "im1",
     "kaguya",
+    "Ladee",
+    "ladee",
     "lunar_prospector",
     "LunarProspector",
     "moon",
     "Moon",
     "Omni",
     "omni",
+    "Wind",
+    "wind",
     "PlotArtifact",
     "PlotItem",
     "PlotOverlay",

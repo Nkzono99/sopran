@@ -18,6 +18,7 @@ shadow = moon.shadow.compute(method="terrain_ray", dem=dem, sza=sza)
 | 入口 | 別名 | 単位 | 内容 |
 |---|---|---|---|
 | `moon.dem` | `elevation`、`height` | m | 標高 |
+| `moon.surface_temperature` | — | K | [LRO Diviner GCPの地方時別ボロメトリック輝度温度](diviner.md) |
 | `moon.svm` | `surface_vector_map`、`svm_tsunakawa2015` | nT | Tsunakawa et al. (2015)の表面磁場マップ。既定のSVM |
 | `moon.svm_ravat2020` | — | nT | Ravat et al. (2020)の表面磁場モデル。成分を選べる |
 | `moon.sza` | `solar_zenith_angle` | deg | 太陽天頂角 |
@@ -159,3 +160,20 @@ shadow = moon.shadow.compute(method="terrain_ray", dem=dem, sza=sza)
 - `terrain_ray`は大きなDEMでは遅く、公開DEMと実際のSPICEカーネルによる数値検証はまだ行っていません。
 
 磁気異常の位置を論文の表から検索するには[磁気異常カタログ](magnetic-anomalies.md)を使います。
+
+## GRAIL重力場とLunar Prospectorの地図
+
+```python
+gravity = moon.gravity.load()
+g = gravity.radial_gravity(lat=[0, 20], lon=[0, 125], altitude_km=30, degree=120)
+thorium = moon.lp_abundance.load("Th", resolution_deg=2)
+neutrons = moon.lp_neutrons.load("epithermal")
+```
+
+`gravity`はGRAIL GL0420A（最大420次）の係数です。`radial_gravity()`は基準半径1738 kmからの高度を指定し、月中心向きの重力加速度（m/s²）をDE421の主軸座標（PA）上で計算します。
+地形などと照合するときは相手の経緯度をこの座標系にそろえます。評価には`[grail]` extraが必要です。結果には使用次数、規格化、基準半径、高度を残します。
+
+`lp_abundance`はGRSの等面積セルの境界を使って表示格子に値を割り当てます。`[pds]` extraが必要です。`Th`などはppm、`FeO`などは質量分率（g/g）です。
+`lp_neutrons`は配布版の0.5°格子を読み、元の計数率を32秒あたりの計数で返します。
+
+[NASA PDS GRAIL](https://pds-geosciences.wustl.edu/missions/grail/default.htm) · [Lunar Prospector GRS・NSの製品](https://pds-geosciences.wustl.edu/missions/lunarp/reduced.html)

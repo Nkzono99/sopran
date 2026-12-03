@@ -1,7 +1,7 @@
 # ARTEMIS
 
 ARTEMISは、THEMISの2機（P1 = THEMIS-B、P2 = THEMIS-C）を2011年から月周回軌道で運用しているNASAのミッションです。
-SOPRANはNASA SPDF（CDAWeb）のLevel 2の日別CDFを取得し、FGMの磁場と、ESAのエネルギーフラックス・モーメントを読みます。
+SOPRANはNASA SPDFのCDFから、FGMの磁場、ESAのエネルギーフラックス・モーメント・品質フラグ、月中心の探査機位置を読みます。
 読み込みには`cdflib`と`xarray`が必要です（`[artemis]`）。
 
 ## 変数
@@ -14,6 +14,8 @@ SOPRANはNASA SPDF（CDAWeb）のLevel 2の日別CDFを取得し、FGMの磁場�
 | `art.p1.esa.ion_density` | `time` | cm^-3 | イオン密度（地上処理のモーメント） |
 | `art.p1.esa.ion_velocity` | `time, component` | km/s | イオンの速度（GSE） |
 | `art.p1.esa.electron_density` | `time` | cm^-3 | 電子密度 |
+| `art.p1.esa.ion_data_quality`、`electron_data_quality` | `time` | 1 | 選択したモードのESAモーメント品質フラグ |
+| `art.p1.state.position` | `time, component` | km | 月中心SSEでの探査機位置 |
 
 エネルギーフラックスのエネルギーは、記録ごとの座標`energy`（`time, energy_bin`、eV）です。
 L2のエネルギー表は衛星電位の補正などで記録ごとに変わるため、共通の1本の軸にまとめず、元のビンのまま返します。
@@ -56,6 +58,7 @@ art.p1.esa.ion_energy_flux.spectrogram(time, mode="full")
 `thb_l2_fgm_YYYYMMDD_vNN.cdf`の形の日別ファイルです。版番号`vNN`は再処理で上がることがあるため、年ごとのディレクトリの一覧から
 その日の最新版を選びます。取得したファイルはStoreの`raw/artemis/themis/<thb|thc>/l2/<fgm|esa>/YYYY/`に置き、
 取得元とチェックサムを記録します。Storeに同じ日のファイルがあれば、`download="always"`のとき以外は通信しません。
+位置は`l1/state/YYYY/`のLevel 1 CDFを同じ規則で取得し、Storeの`raw/artemis/themis/<thb|thc>/l1/state/`に保存します。
 
 | `download` | 動作 |
 |---|---|
@@ -70,10 +73,10 @@ FGMの1日分は約37 MB、ESAは約12 MBです。配布元にその日のファ
 
 - 磁場はスピン周期の値（FGS）だけを読みます。高時間分解能の`fgl`・`fgh`は読みません。座標系はGSEで、
   `View`の`frame`を指定しても回転しません。
-- ESAのモーメントは配布元の地上処理の値で、衛星電位の補正や品質フラグ（`*_data_quality`）の適用は配布元の処理のままです。
-  品質フラグ自体はまだ読みません。
+- ESAのモーメントは配布元の地上処理の値です。`*_data_quality`はモード別に読み、`0`は良好、`NaN`はフラグ欠損です。
+  解析で使うフラグの値は目的に合わせて選びます。
 - イオンの速度は期間によってNaNになっています（例：2011-07-01のP1では09:24〜21:23 UTCのみ値がある）。
   密度など他の量が有効でも、配布ファイルの速度はNaNのことがあります。
-- 月中心の位置や、月のウェイク・磁気圏に対する位置関係はまだ付けていません。
+- 月中心の位置は`state.position`の時刻で返ります。FGM・ESAと比べるときは[時刻をそろえる](../guide/alignment.md)を参照してください。
 
 出典：[NASA SPDF THEMIS](https://spdf.gsfc.nasa.gov/pub/data/themis/)

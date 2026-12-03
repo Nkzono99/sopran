@@ -122,15 +122,50 @@ and which stage failed: retrieval, decoding, schema, or coordinate transform.
 
 ## Planned work
 
-The following items are decided. Each gets its design, following these principles, when work starts.
+### Matching observations from multiple spacecraft with lunar surface data
+
+A single `View` will share the time range, region, and Store across orbiters, landers, and lunar maps.
+Save reusable time ranges and regions in a `Case` and record the matching criteria in the provenance of each result. [Time, regions, and analysis context](../guide/views-cases.md)
+
+1. **Preserve the original observations.** Keep observation times, native bins, and any integration intervals, positions, attitudes, and quality flags supplied by the archive.
+   Record time scales, frames, and units.
+   Share retrieval and Store provenance across PDS3 and PDS4. Each reader handles its instrument's calibration and quality conventions.
+2. **Match in time and space separately.** Specify the reference times, allowed time offsets, and how integration intervals are handled when comparing time series.
+   Reuse the existing resampling functions when matching by representative observation times. Transform positions into a common selenocentric frame at the observation times and evaluate the distance.
+   Saved results retain the source times, time offsets, positions and frames used, and reasons for missing data or unmatched observations.
+3. **Attach surface context to observations.** Express landing sites and surface observation locations in a Moon-fixed frame and sample `spn.moon` maps by latitude and longitude.
+   Record how the surface location was defined, for example as an instrument footprint or a spacecraft subpoint.
+   Cumulative products such as Diviner GCP provide context indexed by latitude, longitude, and local time.
+   Use Diviner RDR, with observation times and measurement locations, for simultaneous temperature comparisons.
+
+Start by matching KAGUYA PACE and Chandrayaan-1 SARA observations in a short interval with coverage from both missions.
+For the lander comparison, select an interval with both Blue Ghost 1 LMS and ARTEMIS data and check the time offsets and the spacecraft's distance from the landing site.
+Use the landing site to check that Diviner GCP temperatures can be sampled by latitude, longitude, and local time.
+
+### Products and planned extensions
 
 | Item | Contents | Main work |
 |---|---|---|
-| Chandrayaan-1 SARA (SWIM, CENA) | PDS3 at ESA PSA. 2008–2009 overlaps KAGUYA, allowing simultaneous comparisons | Only raw counts (EDR) are published, so calibration has to be prepared |
-| Wind SWE and MFI | CDF files at CDAWeb; the upstream solar-wind observations behind OMNI | Reuse the ARTEMIS retrieval (newest version from the SPDF listing) |
-| LRO Diviner GCP | Surface (bolometric) brightness temperature by local time from PDS, for surface charging and exosphere studies | Return it as a Moon map on a grid with local time |
-| Lunar Prospector ER extensions | Pitch angles and the high-rate ER (`ER_HI_TS`) | Add pitch angles after checking the look-direction sign conventions in the literature |
-| ARTEMIS extensions | Quality flags and selenocentric position | Read `*_data_quality` for the quality flags |
+| LRO Diviner | GCP brightness temperatures by local time and detector-level RDR observations | Match simultaneous observations by footprint and observation time. [Diviner maps and observations](../data/moon/diviner.md) |
+| Blue Ghost 1 LMS | Calibrated 1 Hz magnetic and horizontal electric fields measured on the surface are implemented | Check the sampling rates needed for comparisons and the file sizes before adding higher-rate products. [LMS time series](../data/blue-ghost.md) |
+| Chandrayaan-1 SARA (SWIM, CENA) | ESA PSA PDS3 EDRs load by orbit product | Verify flux calibration against the archive specification and the existing `irfpy.sara` implementation. [SARA EDRs](../data/chandrayaan1.md) |
+| Wind SWE and MFI | SPDF `WI_K0_SWE` and `WI_H0_MFI` | Keep native solar wind times, SWE quality flags and MFI sample counts. [Wind](../data/wind.md) |
+| Lunar Prospector ER | High-rate `ER_HI_TS` fluxes and pitch angles for 3-D distributions | Use the delivered energy tables and particle velocity directions. [Lunar Prospector](../data/lunar-prospector.md) |
+| ARTEMIS | ESA mode-specific quality flags and Moon-centred SSE position | Preserve the timestamps for later alignment. [ARTEMIS](../data/artemis.md) |
+
+### Additional orbital and surface products
+
+For observations from different eras, such as Apollo and recent landers, match conditions such as local time, illumination, or altitude. Record the criteria in the result's provenance.
+
+| Item | Initial products | Use in multi-spacecraft and lunar surface analysis |
+|---|---|---|
+| LADEE LDEX, NMS and UVS | Calibrated impact events, mass scans and UVS spectra | Retain LDEX UTC and quality, NMS integrations and mass-to-charge, and UVS wavelengths. Use SPICE for position and look direction. [LADEE](../data/lunar-observations.md) |
+| Chandrayaan-3 RAMBHA-LP | Local reader for PDS4 tables downloaded from PRADAN | Verify voltage sweep ingestion on an example archive product and validate calibration before deriving density. [RAMBHA-LP](../data/lunar-observations.md) |
+| Apollo 12 SWS and Apollo 14 CPLEE | 28-second solar wind parameters and electron and ion fluxes | Preserve ALSEP site coordinates, native times and analyzer-specific energies. [Apollo](../data/lunar-observations.md) |
+| IM-1 ROLSES | Calibrated voltage and power spectral density | Select a mission phase and preserve the time and frequency of each DSP input. [ROLSES](../data/lunar-observations.md) |
+| Lunar Prospector GRS and NS | Calibrated spectra and arrays, plus surface products | Sample elemental abundance and neutron counts through `spn.moon`. [Moon maps](../data/moon/index.md) |
+| Chandrayaan-1 M³ | Level 2 reflectance and Level 1B pixel locations | Select a wavelength and use the swath's latitude and longitude to match temperatures, topography and field data. [M³](../data/chandrayaan1.md) |
+| GRAIL | GL0420A spherical harmonic coefficients and radial gravitational acceleration | Record the model ID, normalization, reference radius and evaluation altitude. [Moon maps](../data/moon/index.md) |
 
 ## Ideas
 

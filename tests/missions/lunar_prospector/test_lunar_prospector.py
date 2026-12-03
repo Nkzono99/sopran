@@ -141,6 +141,27 @@ def test_er_3d_groups_records_into_spectra(tmp_path) -> None:
     assert spectra.coords["theta"].values[1] == pytest.approx(-77.75)
     assert spectra.coords["phi"].values[0, 0, 0] == pytest.approx(450.45)  # not wrapped
     assert spectra.coords["bx_despun"].values[0, 0] == pytest.approx(8.061378)
+    theta, phi = np.deg2rad([-78.75, 450.45])
+    velocity = [np.cos(theta) * np.cos(phi), np.cos(theta) * np.sin(phi), np.sin(theta)]
+    field = np.array([8.061378, -0.959263, 8.025205])
+    expected = np.rad2deg(np.arccos(np.dot(velocity, field) / np.linalg.norm(field)))
+    assert spectra.pitch_angle.values[0, 0, 0] == pytest.approx(expected)
+    assert np.isnan(spectra.pitch_angle.values[1, 3:]).all()
+
+
+def test_high_resolution_er_uses_its_own_two_energy_bins(tmp_path) -> None:
+    store = _store_with_day(tmp_path)
+    source = LpFileSource(store)
+    table = source.local_path("LP_1201/DATA/ER_HI_TS/98_02FEB/EH980201.TAB")
+    table.parent.mkdir(parents=True)
+    table.write_text("1998-02-01T00:00:02 0 9.999E-99\n", encoding="ascii")
+    bins = source.local_path(lp_support_path("ER_HI_TS", "E_BINS.TAB"))
+    bins.write_text("884908800. 1998-01-01T00:00:00Z 1238.369 337.421\n", encoding="ascii")
+    er = spn.LunarProspector(store=store, download="never").er.electron_flux_high_res
+    actual = er.load(spn.day("1998-02-01")).to_xarray()
+    np.testing.assert_array_equal(actual.values, [[0, np.nan]])
+    np.testing.assert_allclose(actual.energy.values, [[1238.369, 337.421]])
+    assert er.load(spn.day("1998-02-02")).to_xarray().shape == (0, 2)
 
 
 def test_spectrograms_average_the_3d_flux_over_look_directions(tmp_path) -> None:

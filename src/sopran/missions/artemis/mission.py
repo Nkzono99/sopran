@@ -24,6 +24,7 @@ from .cdaweb import (
     artemis_remote_dir,
     read_esa_variable,
     read_fgm_field,
+    read_state_position,
 )
 
 if TYPE_CHECKING:
@@ -49,6 +50,16 @@ ARTEMIS_FGM_SCHEMA = InstrumentSchema(
     mission="artemis",
     instrument="fgm",
     variables=(ARTEMIS_MAGNETIC_FIELD,),
+)
+ARTEMIS_POSITION = VariableSchema(
+    name="position",
+    dims=("time", "component"),
+    units="km",
+    frame="SSE",
+    description="THEMIS state position relative to the Moon centre in SSE coordinates.",
+)
+ARTEMIS_STATE_SCHEMA = InstrumentSchema(
+    mission="artemis", instrument="state", variables=(ARTEMIS_POSITION,)
 )
 ARTEMIS_ION_ENERGY_FLUX = VariableSchema(
     name="ion_energy_flux",
@@ -94,6 +105,18 @@ ARTEMIS_ELECTRON_DENSITY = VariableSchema(
     units="cm^-3",
     description="ESA ground-processed electron density moment.",
 )
+ARTEMIS_ION_QUALITY = VariableSchema(
+    name="ion_data_quality",
+    dims=("time",),
+    units="1",
+    description="Native ESA ion moment quality flags (0 is good; missing flags are NaN).",
+)
+ARTEMIS_ELECTRON_QUALITY = VariableSchema(
+    name="electron_data_quality",
+    dims=("time",),
+    units="1",
+    description="Native ESA electron moment quality flags (0 is good; missing flags are NaN).",
+)
 ARTEMIS_ESA_SCHEMA = InstrumentSchema(
     mission="artemis",
     instrument="esa",
@@ -103,6 +126,8 @@ ARTEMIS_ESA_SCHEMA = InstrumentSchema(
         ARTEMIS_ION_DENSITY,
         ARTEMIS_ION_VELOCITY,
         ARTEMIS_ELECTRON_DENSITY,
+        ARTEMIS_ION_QUALITY,
+        ARTEMIS_ELECTRON_QUALITY,
     ),
 )
 
@@ -113,6 +138,8 @@ _ESA_QUANTITIES: dict[str, tuple[Literal["i", "e"], Any]] = {
     "ion_density": ("i", "density"),
     "ion_velocity": ("i", "velocity_gse"),
     "electron_density": ("e", "density"),
+    "ion_data_quality": ("i", "data_quality"),
+    "electron_data_quality": ("e", "data_quality"),
 }
 
 
@@ -150,7 +177,7 @@ class Artemis:
             lines=(
                 "p1: ARTEMIS P1 probe (THEMIS-B)",
                 "p2: ARTEMIS P2 probe (THEMIS-C)",
-                "source: NASA SPDF/CDAWeb THEMIS Level 2 CDF files",
+                "source: NASA SPDF/CDAWeb THEMIS instrument and state CDF files",
             ),
         )
 
@@ -189,6 +216,7 @@ class ArtemisProbe:
         self.probe_id = PROBE_IDS[probe]
         self.fgm: ArtemisFgmInstrument = ArtemisFgmInstrument(self)
         self.esa: ArtemisEsaInstrument = ArtemisEsaInstrument(self)
+        self.state: ArtemisStateInstrument = ArtemisStateInstrument(self)
 
     def info(self) -> InfoPage:
         return InfoPage(
@@ -197,6 +225,7 @@ class ArtemisProbe:
                 f"spacecraft: THEMIS-{self.probe_id[-1].upper()} ({self.probe_id})",
                 "fgm: fluxgate magnetometer",
                 "esa: electrostatic analyzer",
+                "state: spacecraft position in Moon-centred SSE",
             ),
         )
 
@@ -285,6 +314,17 @@ class ArtemisFgmInstrument(_ArtemisInstrument):
         self.b: ArtemisVariableEndpoint = self.magnetic_field
 
 
+class ArtemisStateInstrument(_ArtemisInstrument):
+    instrument_id = "state"
+    schema_definition = ARTEMIS_STATE_SCHEMA
+
+    def __init__(self, probe: ArtemisProbe) -> None:
+        super().__init__(probe)
+        self.position = ArtemisVariableEndpoint(
+            self, ARTEMIS_POSITION, lambda path, _mode: read_state_position(path, probe.probe_id)
+        )
+
+
 class ArtemisEsaInstrument(_ArtemisInstrument):
     instrument_id = "esa"
     schema_definition = ARTEMIS_ESA_SCHEMA
@@ -302,6 +342,8 @@ class ArtemisEsaInstrument(_ArtemisInstrument):
         self.ion_density: ArtemisVariableEndpoint = endpoints["ion_density"]
         self.ion_velocity: ArtemisVariableEndpoint = endpoints["ion_velocity"]
         self.electron_density: ArtemisVariableEndpoint = endpoints["electron_density"]
+        self.ion_data_quality: ArtemisVariableEndpoint = endpoints["ion_data_quality"]
+        self.electron_data_quality: ArtemisVariableEndpoint = endpoints["electron_data_quality"]
         self.ion_eflux: ArtemisVariableEndpoint = self.ion_energy_flux
         self.electron_eflux: ArtemisVariableEndpoint = self.electron_energy_flux
 
@@ -396,8 +438,7 @@ plot_result = spn.stack(item).plot()
             dataset_id=self.dataset_id,
             time=time,
             remote_directories=tuple(
-                artemis_remote_dir(probe_id, self.instrument.instrument_id, year)
-                for year in years
+                artemis_remote_dir(probe_id, self.instrument.instrument_id, year) for year in years
             ),
         )
 
@@ -409,7 +450,7 @@ plot_result = spn.stack(item).plot()
         mode: EsaMode = "reduced",
         missing: MissingMode = "empty",
     ) -> SopranArray:
-        """Read the daily Level 2 files for ``time``, retrieving missing ones per ``download``.
+        """Read the daily files for ``time``, retrieving missing ones per ``download``.
 
         ``mode`` selects the ESA mode (``reduced``, ``full`` or ``burst``) and is
         ignored for FGM. Days without a file give an empty result by default;
@@ -447,7 +488,11 @@ plot_result = spn.stack(item).plot()
                 "units": self._schema.units,
                 "description": self._schema.description,
                 "spacecraft": probe_id,
-                "source": "NASA SPDF/CDAWeb THEMIS Level 2",
+                "source": (
+                    "NASA SPDF THEMIS Level 1 state"
+                    if self.instrument.instrument_id == "state"
+                    else "NASA SPDF/CDAWeb THEMIS Level 2"
+                ),
             }
         )
         if self._schema.frame:
@@ -538,10 +583,7 @@ plot_result = spn.stack(item).plot()
             if policy == "never"
             else "The SPDF archive has no file for these days."
         )
-        return (
-            f"ARTEMIS {probe} {instrument} has no Level 2 file for {len(days)} day(s): "
-            f"{shown}. {hint}"
-        )
+        return f"ARTEMIS {probe} {instrument} has no file for {len(days)} day(s): {shown}. {hint}"
 
 
 def _pop_load_options(kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -636,11 +678,7 @@ def _unknown_variable_error(
     schema: InstrumentSchema,
 ) -> AttributeError:
     variable_names = tuple(variable.name for variable in schema.variables)
-    aliases = {
-        alias: variable.name
-        for variable in schema.variables
-        for alias in variable.aliases
-    }
+    aliases = {alias: variable.name for variable in schema.variables for alias in variable.aliases}
     candidates = (*variable_names, *aliases)
     matches = get_close_matches(name, candidates, n=1, cutoff=0.4)
     suggestion = aliases.get(matches[0], matches[0]) if matches else variable_names[0]

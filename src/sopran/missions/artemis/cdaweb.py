@@ -20,30 +20,36 @@ from urllib.request import urlopen
 
 import numpy as np
 
+from sopran.core.archive import newest_version
+from sopran.core.cdf import cdf_raw, cdf_values, open_cdf
 from sopran.core.config import DownloadMode
 from sopran.core.errors import DecodeError
 from sopran.core.store import Store
 
 if TYPE_CHECKING:
     import xarray as xr
+    from cdflib import CDF
 
 SPDF_THEMIS_URL = "https://spdf.gsfc.nasa.gov/pub/data/themis/"
 PROBE_IDS = {"p1": "thb", "p2": "thc"}
 EsaMode = Literal["reduced", "full", "burst"]
 ESA_MODES: dict[str, str] = {"reduced": "r", "full": "f", "burst": "b"}
-_FILL_ATOL = 1e-6
+
+
+def _level(instrument: str) -> str:
+    return "l1" if instrument == "state" else "l2"
 
 
 def artemis_remote_dir(probe_id: str, instrument: str, year: int) -> str:
-    return f"{SPDF_THEMIS_URL}{probe_id}/l2/{instrument}/{year:04d}/"
+    return f"{SPDF_THEMIS_URL}{probe_id}/{_level(instrument)}/{instrument}/{year:04d}/"
 
 
 def artemis_filename(probe_id: str, instrument: str, day: date, version: int) -> str:
-    return f"{probe_id}_l2_{instrument}_{day:%Y%m%d}_v{version:02d}.cdf"
+    return f"{probe_id}_{_level(instrument)}_{instrument}_{day:%Y%m%d}_v{version:02d}.cdf"
 
 
 def _file_pattern(probe_id: str, instrument: str, day: date) -> re.Pattern[str]:
-    return re.compile(rf"{probe_id}_l2_{instrument}_{day:%Y%m%d}_v(\d+)\.cdf")
+    return re.compile(rf"{probe_id}_{_level(instrument)}_{instrument}_{day:%Y%m%d}_v(\d+)\.cdf")
 
 
 @dataclass
@@ -59,7 +65,9 @@ class ArtemisFileSource:
             raise ValueError("timeout_seconds must be finite and positive")
 
     def local_dir(self, probe_id: str, instrument: str, year: int) -> Path:
-        return self.store.raw_path("artemis", "themis", probe_id, "l2", instrument, f"{year:04d}")
+        return self.store.raw_path(
+            "artemis", "themis", probe_id, _level(instrument), instrument, f"{year:04d}"
+        )
 
     def file_for_day(
         self, probe_id: str, instrument: str, day: date, *, download: DownloadMode
@@ -67,20 +75,16 @@ class ArtemisFileSource:
         """Return the newest local or remote file for ``day``; ``None`` when there is none."""
 
         pattern = _file_pattern(probe_id, instrument, day)
-        local = _newest(self.local_dir(probe_id, instrument, day.year), pattern)
+        directory = self.local_dir(probe_id, instrument, day.year)
+        local = newest_version(
+            (path.name for path in directory.glob("*.cdf") if path.is_file()), pattern
+        )
         if local is not None and download != "always":
-            return local
+            return directory / local
         if download == "never":
             return None
-        names = [
-            name
-            for name in self._listing(probe_id, instrument, day.year)
-            if pattern.fullmatch(name)
-        ]
-        if not names:
-            return None
-        name = max(names, key=lambda item: int(pattern.fullmatch(item).group(1)))  # type: ignore[union-attr]
-        return self._download(probe_id, instrument, day.year, name)
+        name = newest_version(self._listing(probe_id, instrument, day.year), pattern)
+        return None if name is None else self._download(probe_id, instrument, day.year, name)
 
     def _listing(self, probe_id: str, instrument: str, year: int) -> tuple[str, ...]:
         url = artemis_remote_dir(probe_id, instrument, year)
@@ -92,7 +96,9 @@ class ArtemisFileSource:
                 if exc.code != 404:
                     raise
                 text = ""
-            names = re.findall(rf'href="({probe_id}_l2_{instrument}_\d{{8}}_v\d+\.cdf)"', text)
+            names = re.findall(
+                rf'href="({probe_id}_{_level(instrument)}_{instrument}_\d{{8}}_v\d+\.cdf)"', text
+            )
             self._listings[url] = tuple(sorted(set(names)))
         return self._listings[url]
 
@@ -122,30 +128,28 @@ class ArtemisFileSource:
             target.relative_to(self.store.raw_path()),
             mission="artemis",
             provider="nasa-spdf",
-            provider_path=f"themis/{probe_id}/l2/{instrument}/{year:04d}/{name}",
+            provider_path=f"themis/{probe_id}/{_level(instrument)}/{instrument}/{year:04d}/{name}",
             download_url=url,
         )
         return target
 
 
-def _newest(directory: Path, pattern: re.Pattern[str]) -> Path | None:
-    if not directory.is_dir():
-        return None
-    matches = [
-        (int(match.group(1)), path)
-        for path in directory.iterdir()
-        if (match := pattern.fullmatch(path.name))
-    ]
-    return max(matches)[1] if matches else None
-
-
 def read_fgm_field(path: Path | str, probe_id: str) -> xr.DataArray:
     """Spin-resolution (~3 s) FGS magnetic field in GSE from one FGM Level 2 file."""
 
-    cdf = _open(path)
+    cdf = open_cdf(path, extra="artemis")
     times = _times(cdf, f"{probe_id}_fgs_time")
-    values = _values(cdf, f"{probe_id}_fgs_gse", rows=times.size)
+    values = cdf_values(cdf, f"{probe_id}_fgs_gse", rows=times.size)
     return _vector_array(values, times, units="nT", frame="GSE", path=path)
+
+
+def read_state_position(path: Path | str, probe_id: str) -> xr.DataArray:
+    """SPDF state position in km from the lunar centre, in SSE coordinates."""
+
+    cdf = open_cdf(path, extra="artemis")
+    times = _times(cdf, f"{probe_id}_state_time")
+    values = cdf_values(cdf, f"{probe_id}_pos_sse", rows=times.size)
+    return _vector_array(values, times, units="km", frame="SSE", path=path)
 
 
 def read_esa_variable(
@@ -154,7 +158,7 @@ def read_esa_variable(
     *,
     species: Literal["i", "e"],
     mode: EsaMode,
-    quantity: Literal["en_eflux", "density", "velocity_gse"],
+    quantity: Literal["en_eflux", "density", "velocity_gse", "data_quality"],
 ) -> xr.DataArray:
     """One ESA Level 2 quantity for ions (``i``) or electrons (``e``) in one mode."""
 
@@ -163,20 +167,20 @@ def read_esa_variable(
     if mode not in ESA_MODES:
         raise ValueError("mode must be 'reduced', 'full', or 'burst'")
     prefix = f"{probe_id}_pe{species}{ESA_MODES[mode]}"
-    cdf = _open(path)
+    cdf = open_cdf(path, extra="artemis")
     times = _times(cdf, f"{prefix}_time")
-    values = _values(cdf, f"{prefix}_{quantity}", rows=times.size)
+    values = cdf_values(cdf, f"{prefix}_{quantity}", rows=times.size)
     attrs: dict[str, Any] = {"source_file": str(path), "esa_mode": mode}
     if quantity == "velocity_gse":
         return _vector_array(values, times, units="km/s", frame="GSE", path=path, attrs=attrs)
-    if quantity == "density":
+    if quantity in {"density", "data_quality"}:
         return xr.DataArray(
             values.reshape(-1),
             dims=("time",),
             coords={"time": times},
-            attrs={"units": "cm^-3", **attrs},
+            attrs={"units": "cm^-3" if quantity == "density" else "1", **attrs},
         )
-    energy = _values(cdf, f"{prefix}_en_eflux_yaxis", rows=times.size)
+    energy = cdf_values(cdf, f"{prefix}_en_eflux_yaxis", rows=times.size)
     bins = np.arange(values.shape[1])
     return xr.DataArray(
         values,
@@ -190,50 +194,11 @@ def read_esa_variable(
     )
 
 
-def _open(path: Path | str) -> Any:
-    try:
-        import cdflib
-    except ImportError as exc:
-        raise RuntimeError(
-            'cdflib is required to read ARTEMIS CDF files: pip install "sopran[artemis]"'
-        ) from exc
-    try:
-        return cdflib.CDF(str(path))
-    except Exception as exc:  # cdflib raises several error types for broken files
-        raise DecodeError(f"Could not open ARTEMIS CDF file: {path}") from exc
-
-
-def _times(cdf: Any, name: str) -> np.ndarray:
-    seconds = _raw(cdf, name).astype(float).reshape(-1)
+def _times(cdf: CDF, name: str) -> np.ndarray:
+    seconds = cdf_raw(cdf, name).astype(float).reshape(-1)
     if seconds.size and not np.all(np.isfinite(seconds)):
         raise DecodeError(f"ARTEMIS time variable {name} has non-finite values")
     return (seconds * 1e9).astype("int64").astype("datetime64[ns]")
-
-
-def _values(cdf: Any, name: str, *, rows: int) -> np.ndarray:
-    values = _raw(cdf, name).astype(float)
-    if values.size == 0:
-        values = values.reshape((0, *values.shape[1:])) if values.ndim > 1 else values
-    if values.shape[0] != rows:
-        raise DecodeError(f"ARTEMIS variable {name} has {values.shape[0]} records, expected {rows}")
-    fill = cdf.varattsget(name).get("FILLVAL")
-    if fill is not None:
-        fill_value = float(np.asarray(fill).reshape(-1)[0])
-        if isfinite(fill_value):
-            values = np.where(
-                np.isclose(values, fill_value, rtol=_FILL_ATOL, atol=0.0), np.nan, values
-            )
-    return values
-
-
-def _raw(cdf: Any, name: str) -> np.ndarray:
-    try:
-        data = cdf.varget(name)
-    except ValueError as exc:
-        raise DecodeError(f"ARTEMIS CDF file has no variable {name}") from exc
-    if data is None:
-        return np.empty(0)
-    return np.asarray(data)
 
 
 def _vector_array(

@@ -57,6 +57,7 @@ plugins:
             バッチ処理: Batch Pipelines
             データ: Data
             データ一覧: Overview
+            LADEEと月面着陸機: LADEE and Lunar Landers
             概要: Overview
             PACE ESAのmode判定: PACE ESA Mode Policy
             LMAGと軌道: LMAG And Orbit
@@ -153,9 +154,14 @@ nav:
           - LRS: data/kaguya/lrs.md
       - ARTEMIS: data/artemis.md
       - Lunar Prospector: data/lunar-prospector.md
+      - Blue Ghost 1: data/blue-ghost.md
+      - Chandrayaan-1: data/chandrayaan1.md
+      - Wind: data/wind.md
+      - LADEEと月面着陸機: data/lunar-observations.md
       - OMNI: data/omni.md
       - 月面:
           - 月面マップ: data/moon/index.md
+          - LRO Diviner: data/moon/diviner.md
           - 磁気異常カタログ: data/moon/magnetic-anomalies.md
   - 試作API:
       - 方針と一覧: experimental/index.md

@@ -43,7 +43,12 @@ python3.14 -m venv .venv
 |---|---|---|
 | `kaguya` | PACE・LMAG・LRSの読み込み、SPICEによる幾何計算 | `cdflib`, `polars`, `pyarrow`, `scipy`, `spiceypy`, `xarray` |
 | `artemis` | ARTEMIS（THEMIS-B・C）のCDFの取得と読み込み | `cdflib`, `xarray` |
-| `moon` | GeoTIFFの月面地図、SPICEによる太陽方向 | `rasterio`, `spiceypy` |
+| `wind`, `im1` | WindまたはIM-1のCDF | `cdflib`, `xarray` |
+| `blue-ghost` | Blue Ghost 1 LMSの時系列 | `xarray` |
+| `chandrayaan1` | SARAのPDS3とM³反射率 | `pvl`, `rasterio`, `xarray` |
+| `pds` | Apollo、LADEE、RAMBHA-LP、Lunar Prospector GRS・NSのPDS4 | `pds4-tools`, `xarray` |
+| `grail` | GRAILの球面調和係数から重力を評価 | `pyshtools`, `xarray` |
+| `moon` | GeoTIFFの月面地図、Diviner RDR、SPICEによる太陽方向 | `rasterio`, `spiceypy`, `xarray` |
 | `viz` | 図の作成、PlotStackの対話表示 | `matplotlib`, `panel` |
 | `analysis`, `experimental` | 補間、試作モデル | `scipy` |
 | `full` | 上記すべて | |

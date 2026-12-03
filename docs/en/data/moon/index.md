@@ -18,6 +18,7 @@ shadow = moon.shadow.compute(method="terrain_ray", dem=dem, sza=sza)
 | Entry point | Aliases | Units | Meaning |
 |---|---|---|---|
 | `moon.dem` | `elevation`, `height` | m | Elevation |
+| `moon.surface_temperature` | — | K | [LRO Diviner GCP bolometric brightness temperature by local time](diviner.md) |
 | `moon.svm` | `surface_vector_map`, `svm_tsunakawa2015` | nT | Tsunakawa et al. (2015) surface magnetic field map; the default SVM |
 | `moon.svm_ravat2020` | — | nT | Ravat et al. (2020) surface field model with a selectable component |
 | `moon.sza` | `solar_zenith_angle` | deg | Solar zenith angle |
@@ -161,3 +162,20 @@ shadow = moon.shadow.compute(method="terrain_ray", dem=dem, sza=sza)
 - `terrain_ray` is slow on large DEMs, and numerical validation with public DEMs and real SPICE kernels has not been done.
 
 To search anomaly locations from published tables, use the [Magnetic Anomaly Catalog](magnetic-anomalies.md).
+
+## GRAIL gravity and Lunar Prospector maps
+
+```python
+gravity = moon.gravity.load()
+g = gravity.radial_gravity(lat=[0, 20], lon=[0, 125], altitude_km=30, degree=120)
+thorium = moon.lp_abundance.load("Th", resolution_deg=2)
+neutrons = moon.lp_neutrons.load("epithermal")
+```
+
+`gravity` loads GRAIL GL0420A coefficients through degree 420. `radial_gravity()` evaluates inward gravitational acceleration in m/s² in the DE421 lunar principal-axes frame at the specified altitude above the 1,738 km reference radius.
+Use coordinates in that frame when comparing gravity with topography. Evaluation requires `[grail]`. The result records the degree, normalization, reference radius and altitude.
+
+`lp_abundance` uses the GRS equal-area pixel boundaries to assign values to a display grid. It requires `[pds]`. Elements such as Th are in ppm, and oxides such as FeO are mass fractions in g/g.
+`lp_neutrons` reads the delivered 0.5° grid in counts per 32 s.
+
+[NASA PDS GRAIL](https://pds-geosciences.wustl.edu/missions/grail/default.htm) · [Lunar Prospector GRS and NS products](https://pds-geosciences.wustl.edu/missions/lunarp/reduced.html)

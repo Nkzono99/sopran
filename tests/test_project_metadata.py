@@ -53,17 +53,26 @@ def test_extras_list_only_packages_that_sopran_imports() -> None:
     assert set(optional_dependencies) == {
         "analysis",
         "artemis",
+        "blue-ghost",
+        "chandrayaan1",
         "dev",
         "docs",
         "experimental",
         "full",
+        "grail",
+        "im1",
         "kaguya",
         "moon",
+        "pds",
         "viz",
+        "wind",
     }
     runtime_extras = set(optional_dependencies) - {"dev", "docs"}
     for extra in runtime_extras:
-        names = _dependency_names(optional_dependencies[extra]) - INDIRECT_REQUIREMENTS
+        names = {
+            name.replace("-", "_")
+            for name in _dependency_names(optional_dependencies[extra]) - INDIRECT_REQUIREMENTS
+        }
         assert names <= imported, (extra, sorted(names - imported))
     union = set().union(
         *(_dependency_names(optional_dependencies[extra]) for extra in runtime_extras - {"full"})

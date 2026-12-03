@@ -15,6 +15,7 @@ SOPRANはPDS PPIノードのLevel 1Bデータ（ボリュームLP_1201〜LP_1204
 | `lp.mag.position_sel` | `time, component` | km | 同じ位置をSEL座標で |
 | `lp.er.electron_flux` | `time, energy_bin` | 1/(cm^2 s sr eV) | 約80秒（16スピン）の全方向の電子微分数フラックス。15エネルギー |
 | `lp.er.electron_flux_3d` | `time, energy_bin, look` | 1/(cm^2 s sr eV) | 3次元電子分布。15エネルギー×88視線方向 |
+| `lp.er.electron_flux_high_res` | `time, energy_bin` | 1/(cm^2 s sr eV) | 約5秒ごとの全方向フラックス。2エネルギー |
 
 `lp = spn.lunar_prospector`です。座標系の定義はPDSのラベルに従います。
 
@@ -63,8 +64,8 @@ ERのエネルギーは記録ごとの座標`energy`（`time, energy_bin`、eV�
 
 ## 取得と置き場所
 
-元ファイルは`https://pds-ppi.igpp.ucla.edu/volume/<ボリューム>/DATA/<MAG|ER_LO_TS|ER_3DIST>/<YY_MMMON>/`の
-`MAyymmdd.TAB`・`ELyymmdd.TAB`・`3Dyymmdd.TAB`です。ボリュームは日付から決まります。
+元ファイルは`https://pds-ppi.igpp.ucla.edu/volume/<ボリューム>/DATA/<MAG|ER_LO_TS|ER_3DIST|ER_HI_TS>/<YY_MMMON>/`の
+`MAyymmdd.TAB`・`ELyymmdd.TAB`・`3Dyymmdd.TAB`・`EHyymmdd.TAB`です。ボリュームは日付から決まります。
 取得したファイルはStoreの`raw/lunar_prospector/pds3/`の下に同じ構成で置き、取得元とチェックサムを記録します。
 
 | データ | 1日の大きさ |
@@ -81,6 +82,16 @@ ERのエネルギーは記録ごとの座標`energy`（`time, energy_bin`、eV�
 - 欠損値はラベルの`MISSING_CONSTANT`（磁場`999.999`、位置`999999.99`、フラックス`9.999E-99`など）をNaNに変えます。
   観測されたゼロのフラックスはゼロのまま残します。
 - 磁場とERは配布元の較正済みの値です。ERの宇宙機電位の補正やバックグラウンドの除去は行いません。
-- 高時間分解能のER（`ER_HI_TS`、約5秒・2エネルギー）と、高次のデータ（LP_2001）はまだ読みません。
+- `electron_flux_high_res`の`energy`座標には、各時刻に有効な`ER_HI_TS/E_BINS.TAB`の中心エネルギーを入れます。
+- `electron_flux_3d`の`pitch_angle`座標（度）は、粒子の進行方向と同じ記録のSCD磁場がなす角です。
+  配布角度と磁場を使い、元の88方向に対して計算します。
+
+## GRSとNSの校正済み製品
+
+`lp.grs.load("1998_016_grs.xml")`でGRSの日別スペクトル表を、`lp.ns.load("epitherm_neutron_high32sec.xml")`でNSの配布配列を読みます。
+`[pds]` extraが必要です。ラベルとデータはStoreの`raw/lunar_prospector/pds-geosciences/`に保存します。
+GRSと32秒NSの`time`は、元の地球受信時刻から配布仕様の3.28秒（バッファ2秒と伝搬1.28秒）を差し引いたUTCです。
+NSは対応する位置配列を読み、元のサンプル順を保ちます。8秒NSの位置製品には時刻がありません。
+月面地図は[月面マップ](moon/index.md)を参照してください。
 
 出典：[PDS PPI Lunar Prospector MAG/ER Level 1B](https://pds-ppi.igpp.ucla.edu/volume/LP_1201/AAREADME.HTM)

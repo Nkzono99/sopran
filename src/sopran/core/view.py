@@ -14,10 +14,17 @@ from sopran.maps import Region
 if TYPE_CHECKING:
     from sopran.bodies.moon import Moon
     from sopran.core.project import Project
+    from sopran.missions.apollo import Apollo
     from sopran.missions.artemis import Artemis
+    from sopran.missions.blue_ghost import BlueGhost
+    from sopran.missions.chandrayaan1 import Chandrayaan1
+    from sopran.missions.chandrayaan3 import Chandrayaan3
+    from sopran.missions.im1 import Im1
     from sopran.missions.kaguya import Kaguya
+    from sopran.missions.ladee import Ladee
     from sopran.missions.lunar_prospector import LunarProspector
     from sopran.missions.omni import Omni
+    from sopran.missions.wind import Wind
 
 
 @dataclass(frozen=True)
@@ -117,12 +124,40 @@ class View:
         return cast("Artemis", self.source("artemis"))
 
     @property
+    def apollo(self) -> Apollo:
+        return cast("Apollo", self.source("apollo"))
+
+    @property
+    def blue_ghost(self) -> BlueGhost:
+        return cast("BlueGhost", self.source("blue_ghost"))
+
+    @property
+    def chandrayaan1(self) -> Chandrayaan1:
+        return cast("Chandrayaan1", self.source("chandrayaan1"))
+
+    @property
+    def chandrayaan3(self) -> Chandrayaan3:
+        return cast("Chandrayaan3", self.source("chandrayaan3"))
+
+    @property
+    def im1(self) -> Im1:
+        return cast("Im1", self.source("im1"))
+
+    @property
+    def ladee(self) -> Ladee:
+        return cast("Ladee", self.source("ladee"))
+
+    @property
     def lunar_prospector(self) -> LunarProspector:
         return cast("LunarProspector", self.source("lunar_prospector"))
 
     @property
     def omni(self) -> Omni:
         return cast("Omni", self.source("omni"))
+
+    @property
+    def wind(self) -> Wind:
+        return cast("Wind", self.source("wind"))
 
     @property
     def moon(self) -> Moon:

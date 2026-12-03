@@ -12,8 +12,13 @@ Each data page describes variable dimensions, units, and frames, where the data 
 | [KAGUYA LRS](kaguya/lrs.md) | `spn.kaguya.lrs` | Yes, DARTS | Yes | Electric field level, power spectral density | Yes | — |
 | [ARTEMIS](artemis.md) | `spn.artemis` | ○ SPDF | ○ | — | Source files only | — |
 | [Lunar Prospector](lunar-prospector.md) | `spn.lunar_prospector` | ○ PDS PPI | ○ | — | Source files only | — |
+| [Blue Ghost 1 LMS](blue-ghost.md) | `spn.blue_ghost.lms` | ○ PDS PPI | ○ | Archive-calibrated magnetic and electric fields | Source files only | — |
+| [Chandrayaan-1 SARA and M³](chandrayaan1.md) | `spn.chandrayaan1` | ESA PSA and NASA PDS | Yes | EDR counts, reflectance | Source files only | — |
+| [Wind](wind.md) | `spn.wind` | SPDF | Yes | SWE solar wind, MFI field | Source files only | — |
+| [LADEE, Apollo and IM-1](lunar-observations.md) | `spn.ladee`, `spn.apollo`, `spn.im1` | NASA PDS | Yes | Calibrated tables and spectra | Source files only | — |
+| [Chandrayaan-3 RAMBHA-LP](lunar-observations.md) | `spn.chandrayaan3.rambha_lp` | Manual from PRADAN | PDS4 tables | Archive values | — | — |
 | [OMNI](omni.md) | `spn.omni` | Yes, SPDF | Yes | Matching to observation times | Source files only | — |
-| [Moon maps](moon/index.md) | `spn.moon` | DEM only | Yes | Solar zenith angle, illumination, shadow | — | — |
+| [Moon maps](moon/index.md) | `spn.moon` | DEM and Diviner | Yes | Solar zenith angle, illumination, shadow | — | — |
 | [Magnetic anomaly catalog](moon/magnetic-anomalies.md) | `spn.moon.magnetic_anomalies()` | Not needed (bundled) | Yes | — | — | — |
 
 "Auto retrieval" means that with `download="missing"` (the default) missing source files are retrieved into the Store's `raw/`.

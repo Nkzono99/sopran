@@ -9,6 +9,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
+from sopran.core.archive import ArchiveFiles
 from sopran.core.config import DownloadMode, resolve_download_mode
 from sopran.core.data import SopranArray
 from sopran.core.errors import DatasetNotFoundError
@@ -29,6 +30,7 @@ from .files import (
     read_mag,
     read_theta,
 )
+from .spectrometers import LpGammaRayData, LpNeutronData
 
 if TYPE_CHECKING:
     import xarray as xr
@@ -99,12 +101,20 @@ LP_ER_SCHEMA = InstrumentSchema(
             log_dims=("energy",),
         ),
         VariableSchema(
+            name="electron_flux_high_res",
+            dims=("time", "energy_bin"),
+            units=_FLUX_UNITS,
+            description="~5-s omnidirectional electron number flux in two changing energy bins.",
+            log_scale=True,
+            log_dims=("energy",),
+        ),
+        VariableSchema(
             name="electron_flux_3d",
             dims=("time", "energy_bin", "look"),
             units=_FLUX_UNITS,
             description=(
                 "3-D electron spectra (15 energies x 88 look directions per ~80-s spectrum) "
-                "with theta, phi and the despun-spacecraft field as coordinates."
+                "with theta, phi, velocity pitch angle and the despun-spacecraft field."
             ),
             log_scale=True,
             log_dims=("energy",),
@@ -130,6 +140,16 @@ class LunarProspector:
         self.files = LpFileSource(self.store, timeout_seconds=timeout_seconds)
         self.mag: LpInstrument = LpInstrument(self, "mag", LP_MAG_SCHEMA)
         self.er: LpInstrument = LpInstrument(self, "er", LP_ER_SCHEMA)
+        reduced = ArchiveFiles(
+            self.store,
+            "lunar_prospector",
+            "pds-geosciences",
+            "https://pds-geosciences.wustl.edu/lunar/lp-l-grs-3-rdr-v1/lp_2xxx/",
+        )
+        self.grs = LpGammaRayData(
+            reduced, "grs/", self.download, default_time=view.time if view else None
+        )
+        self.ns = LpNeutronData(reduced, "ns/", self.download, view.time if view else None)
 
     @classmethod
     def from_view(cls, view: View) -> LunarProspector:
@@ -148,6 +168,8 @@ class LunarProspector:
             lines=(
                 "mag: magnetometer (5-s field and position)",
                 "er: electron reflectometer (omnidirectional and 3-D electron flux)",
+                "grs: calibrated daily gamma-ray spectra",
+                "ns: calibrated neutron counts and observation positions",
                 f"coverage: {first.isoformat()} to {last.isoformat()}",
                 "source: PDS PPI Level 1B volumes LP_1201-LP_1204",
             ),
@@ -178,14 +200,6 @@ spn.stack(
 """,
             source="sopran.missions.lunar_prospector.examples",
         )
-
-    def _energy_bins(self, download: DownloadMode) -> tuple[Any, Any] | None:
-        path = self.files.fetch(lp_support_path("ER_LO_TS", "E_BINS.TAB"), download=download)
-        return None if path is None else read_energy_bins(path)
-
-    def _theta(self, download: DownloadMode) -> Any | None:
-        path = self.files.fetch(lp_support_path("ER_3DIST", "THETA.TAB"), download=download)
-        return None if path is None else read_theta(path)
 
 
 class LpInstrument:
@@ -255,7 +269,11 @@ class LpVariableEndpoint:
     def _dataset(self) -> str:
         if self.instrument.name == "mag":
             return "MAG"
-        return "ER_3DIST" if self.name == "electron_flux_3d" else "ER_LO_TS"
+        return {
+            "electron_flux": "ER_LO_TS",
+            "electron_flux_high_res": "ER_HI_TS",
+            "electron_flux_3d": "ER_3DIST",
+        }[self.name]
 
     def info(self) -> InfoPage:
         return InfoPage(
@@ -312,6 +330,7 @@ class LpVariableEndpoint:
         paths: list[Path] = []
         missing_days: list[str] = []
         reader: Callable[[Path], xr.DataArray] | None = None
+        ancillary: Path | None = None
         for day in time.days():
             provider_path = lp_provider_path(self._dataset, date.fromisoformat(day))
             path = (
@@ -321,7 +340,7 @@ class LpVariableEndpoint:
             )
             if path is not None and reader is None:
                 # Energy and angle tables are fetched only once there is a day to read.
-                reader = self._reader(policy)
+                reader, ancillary = self._reader(policy)
             if path is None or reader is None:
                 missing_days.append(day)
                 continue
@@ -345,6 +364,8 @@ class LpVariableEndpoint:
         if self._schema.frame:
             array.attrs["frame"] = self._schema.frame
         array.attrs.pop("source_file", None)
+        if ancillary is not None:
+            paths.append(ancillary)
         return SopranArray(
             name=self.name, time=time, schema=self._schema, files=tuple(paths), xr=array
         )
@@ -390,19 +411,29 @@ class LpVariableEndpoint:
             y=y, reduction=reduction, log_color=log_color, yscale=yscale
         )
 
-    def _reader(self, download: DownloadMode) -> Callable[[Path], xr.DataArray] | None:
+    def _reader(
+        self, download: DownloadMode
+    ) -> tuple[Callable[[Path], xr.DataArray] | None, Path | None]:
         mission = self.instrument.mission
         if self._dataset == "MAG":
-            return lambda path: read_mag(path)[self.name]
-        if self._dataset == "ER_LO_TS":
-            energy_bins = mission._energy_bins(download)
-            if energy_bins is None:
-                return None
-            return lambda path: read_er_flux(path, energy_bins)
-        theta = mission._theta(download)
-        if theta is None:
-            return None
-        return lambda path: read_er_3d(path, theta)
+            return (lambda path: read_mag(path)[self.name]), None
+        if self._dataset in {"ER_LO_TS", "ER_HI_TS"}:
+            path = mission.files.fetch(
+                lp_support_path(self._dataset, "E_BINS.TAB"), download=download
+            )
+            if path is None:
+                return None, None
+            energy_bins = (
+                read_energy_bins(path, bins=2)
+                if self._dataset == "ER_HI_TS"
+                else read_energy_bins(path)
+            )
+            return (lambda path: read_er_flux(path, energy_bins)), path
+        path = mission.files.fetch(lp_support_path("ER_3DIST", "THETA.TAB"), download=download)
+        if path is None:
+            return None, None
+        theta = read_theta(path)
+        return (lambda path: read_er_3d(path, theta)), path
 
     def _missing_message(self, days: list[str], policy: DownloadMode) -> str:
         shown = ", ".join(days[:5]) + (" ..." if len(days) > 5 else "")
@@ -447,14 +478,16 @@ def _empty_array(schema: VariableSchema) -> xr.DataArray:
             dims=("time", "component"),
             coords={"time": times, "component": ["x", "y", "z"]},
         )
-    shape = (0, 15) if schema.dims == ("time", "energy_bin") else (0, 15, 88)
+    bins = 2 if schema.name == "electron_flux_high_res" else 15
+    shape = (0, bins) if schema.dims == ("time", "energy_bin") else (0, bins, 88)
     coords: dict[str, Any] = {
         "time": times,
-        "energy_bin": np.arange(15),
-        "energy": (("time", "energy_bin"), np.empty((0, 15)), {"units": "eV"}),
+        "energy_bin": np.arange(bins),
+        "energy": (("time", "energy_bin"), np.empty((0, bins)), {"units": "eV"}),
     }
     if len(shape) == 3:
         coords["look"] = np.arange(88)
+        coords["pitch_angle"] = (schema.dims, np.empty(shape), {"units": "deg"})
     return xr.DataArray(np.empty(shape), dims=schema.dims, coords=coords)
 
 

@@ -149,9 +149,7 @@ def test_artemis_guides_return_markdown_pages() -> None:
     )
     assert "| magnetic_field | time, component | nT |" in fgm_guide.to_markdown()
     assert "b, fgm" in fgm_guide.to_markdown()
-    assert "| ion_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |" in (
-        esa_guide.to_markdown()
-    )
+    assert "| ion_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |" in (esa_guide.to_markdown())
     assert art.help() == mission_guide
     assert art.p1.help() == mission_guide
     assert art.p1.fgm.help() == fgm_guide
@@ -427,6 +425,11 @@ def _write_artemis_day(store: spn.Store, day: str = "2011-07-01", *, version: in
         prefix = f"thb_pe{species}r"
         scale = 1.0 if species == "i" else 100.0
         esa[f"{prefix}_time"] = (CdfWriter.CDF_DOUBLE, times, {})
+        esa[f"{prefix}_data_quality"] = (
+            CdfWriter.CDF_INT4,
+            [0, 128, -2147483648],
+            {"FILLVAL": -2147483648},
+        )
         esa[f"{prefix}_en_eflux"] = (CdfWriter.CDF_DOUBLE, flux * scale, {"FILLVAL": np.nan})
         esa[f"{prefix}_en_eflux_yaxis"] = (CdfWriter.CDF_FLOAT, energy, {})
         esa[f"{prefix}_density"] = (CdfWriter.CDF_DOUBLE, np.array([4.0, 4.5, 5.0]) * scale, {})
@@ -440,6 +443,32 @@ def _write_artemis_day(store: spn.Store, day: str = "2011-07-01", *, version: in
     esa["thb_peif_en_eflux_yaxis"] = (CdfWriter.CDF_FLOAT, energy[:1], {})
     esa_dir = store.raw_path("artemis", "themis", "thb", "l2", "esa", day[:4])
     _write_cdf(esa_dir / f"thb_l2_esa_{stamp}_v{version:02d}.cdf", esa)
+
+
+def test_artemis_reads_state_time_and_native_esa_quality(tmp_path) -> None:
+    from cdflib.cdfwrite import CDF as CdfWriter
+
+    store = spn.Store(tmp_path)
+    _write_artemis_day(store)
+    path = store.raw_path(
+        "artemis", "themis", "thb", "l1", "state", "2011", "thb_l1_state_20110701_v02.cdf"
+    )
+    _write_cdf(
+        path,
+        {
+            "thb_state_time": (CdfWriter.CDF_DOUBLE, [_unix("2011-07-01T00:00:00")], {}),
+            "thb_pos_sse": (CdfWriter.CDF_DOUBLE, [[1800, 4, 8]], {"DEPEND_0": "thb_state_epoch"}),
+        },
+    )
+    view = spn.Project(tmp_path, store=store).view(time=spn.day("2011-07-01"), download="never")
+    probe = view.artemis.p1
+    state = probe.state.position.load().to_xarray()
+    assert state.attrs["frame"] == "SSE"
+    assert state.attrs["units"] == "km"
+    np.testing.assert_array_equal(state.values, [[1800, 4, 8]])
+    np.testing.assert_array_equal(
+        probe.esa.ion_data_quality.load().to_xarray().values, [0, 128, np.nan]
+    )
 
 
 def _project_case(tmp_path, store: spn.Store):

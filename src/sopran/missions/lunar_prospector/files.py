@@ -36,7 +36,7 @@ VOLUMES: tuple[tuple[str, date, date], ...] = (
     ("LP_1204", date(1999, 4, 1), date(1999, 7, 29)),
 )
 #: dataset directory -> file prefix
-DATASETS = {"MAG": "MA", "ER_LO_TS": "EL", "ER_3DIST": "3D"}
+DATASETS = {"MAG": "MA", "ER_LO_TS": "EL", "ER_HI_TS": "EH", "ER_3DIST": "3D"}
 _MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 ER_ENERGY_BINS = 15
 ER_LOOK_DIRECTIONS = 88
@@ -160,10 +160,12 @@ def read_mag(path: Path | str) -> xr.Dataset:
     )
 
 
-def read_energy_bins(path: Path | str) -> tuple[np.ndarray, np.ndarray]:
+def read_energy_bins(
+    path: Path | str, *, bins: int = ER_ENERGY_BINS
+) -> tuple[np.ndarray, np.ndarray]:
     """ER energy tables: start times (datetime64) and centre energies (eV), one row per change."""
 
-    table = _read_table(path, columns=2 + ER_ENERGY_BINS)
+    table = _read_table(path, columns=2 + bins)
     starts = (table[0].to_numpy(dtype=float) * 1e9).astype("int64").astype("datetime64[ns]")
     energies = table.iloc[:, 2:].to_numpy(dtype=float)
     order = np.argsort(starts)
@@ -171,14 +173,15 @@ def read_energy_bins(path: Path | str) -> tuple[np.ndarray, np.ndarray]:
 
 
 def read_er_flux(path: Path | str, energy_bins: tuple[np.ndarray, np.ndarray]) -> xr.DataArray:
-    """~80-s omnidirectional electron flux in 15 energy bins with the energy table in effect."""
+    """Omnidirectional electron flux with the native energy table in effect."""
 
     import xarray as xr
 
-    table = _read_table(path, columns=1 + ER_ENERGY_BINS)
+    starts, tables = energy_bins
+    bins = tables.shape[1]
+    table = _read_table(path, columns=1 + bins)
     times = _pds_times(table[0], path)
     flux = _missing(table.iloc[:, 1:].to_numpy(dtype=float), 9.999e-99, relative=True)
-    starts, tables = energy_bins
     index = np.searchsorted(starts, times, side="right") - 1
     energy = np.full(flux.shape, np.nan)
     known = index >= 0
@@ -188,7 +191,7 @@ def read_er_flux(path: Path | str, energy_bins: tuple[np.ndarray, np.ndarray]) -
         dims=("time", "energy_bin"),
         coords={
             "time": times,
-            "energy_bin": np.arange(ER_ENERGY_BINS),
+            "energy_bin": np.arange(bins),
             "energy": (("time", "energy_bin"), energy, {"units": "eV"}),
         },
         attrs={"units": "1/(cm^2 s sr eV)", "source_file": str(path)},
@@ -249,6 +252,18 @@ def read_er_3d(path: Path | str, theta: np.ndarray) -> xr.DataArray:
     record_time = np.full(shape, np.datetime64("NaT"), dtype="datetime64[ns]")
     record_time[row[keep], step[keep]] = record_times[keep]
     field_grid = grid(field, 3)
+    azimuths = grid(phi, ER_LOOK_DIRECTIONS)
+    # The PDS ER3D catalog gives particle-going directions in the despun frame.
+    elevation, azimuth = np.deg2rad(theta), np.deg2rad(azimuths)
+    bx, by, bz = np.moveaxis(field_grid, -1, 0)[..., None]
+    projection = np.cos(elevation) * (bx * np.cos(azimuth) + by * np.sin(azimuth)) + bz * np.sin(
+        elevation
+    )
+    field_norm = np.linalg.norm(field_grid, axis=-1)[..., None]
+    cosine = np.divide(
+        projection, field_norm, out=np.full_like(projection, np.nan), where=field_norm > 0
+    )
+    pitch_angle = np.rad2deg(np.arccos(np.clip(cosine, -1, 1)))
     array = xr.DataArray(
         grid(flux, ER_LOOK_DIRECTIONS),
         dims=("time", "energy_bin", "look"),
@@ -261,9 +276,10 @@ def read_er_3d(path: Path | str, theta: np.ndarray) -> xr.DataArray:
             "theta": (("look",), theta, {"units": "deg"}),
             "phi": (
                 ("time", "energy_bin", "look"),
-                grid(phi, ER_LOOK_DIRECTIONS),
+                azimuths,
                 {"units": "deg"},
             ),
+            "pitch_angle": (("time", "energy_bin", "look"), pitch_angle, {"units": "deg"}),
             "bx_despun": (("time", "energy_bin"), field_grid[..., 0], {"units": "nT"}),
             "by_despun": (("time", "energy_bin"), field_grid[..., 1], {"units": "nT"}),
             "bz_despun": (("time", "energy_bin"), field_grid[..., 2], {"units": "nT"}),

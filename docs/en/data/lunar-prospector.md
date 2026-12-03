@@ -15,6 +15,7 @@ crustal field reflects. SOPRAN reads the daily ASCII tables of the PDS PPI Level
 | `lp.mag.position_sel` | `time, component` | km | The same position in SEL |
 | `lp.er.electron_flux` | `time, energy_bin` | 1/(cm^2 s sr eV) | ~80-s (16-spin) omnidirectional differential electron number flux; 15 energies |
 | `lp.er.electron_flux_3d` | `time, energy_bin, look` | 1/(cm^2 s sr eV) | 3-D electron distribution; 15 energies x 88 look directions |
+| `lp.er.electron_flux_high_res` | `time, energy_bin` | 1/(cm^2 s sr eV) | Omnidirectional flux at about 5 s cadence in two energy bins |
 
 Here `lp = spn.lunar_prospector`. Frames follow the PDS labels.
 
@@ -65,8 +66,8 @@ against the particle direction in the LP literature.
 
 ## Retrieval and file layout
 
-Source files are `MAyymmdd.TAB`, `ELyymmdd.TAB`, and `3Dyymmdd.TAB` under
-`https://pds-ppi.igpp.ucla.edu/volume/<volume>/DATA/<MAG|ER_LO_TS|ER_3DIST>/<YY_MMMON>/`; the volume follows from the date.
+Source files are `MAyymmdd.TAB`, `ELyymmdd.TAB`, `3Dyymmdd.TAB` and `EHyymmdd.TAB` under
+`https://pds-ppi.igpp.ucla.edu/volume/<volume>/DATA/<MAG|ER_LO_TS|ER_3DIST|ER_HI_TS>/<YY_MMMON>/`. The volume follows from the date.
 Retrieved files go to the Store's `raw/lunar_prospector/pds3/` with the same layout, with their source and checksum recorded.
 
 | Data | Size per day |
@@ -83,6 +84,15 @@ Days outside the mission and days without a file at the archive (404) are gaps. 
 - Missing values use the labels' `MISSING_CONSTANT` (field `999.999`, position `999999.99`, flux `9.999E-99`, and so on) and become NaN.
   Observed zero fluxes stay zero.
 - The field and ER values are calibrated by the archive. SOPRAN applies no spacecraft potential correction or background removal to ER.
-- The high-rate ER (`ER_HI_TS`, ~5 s, two energies) and the higher-level data (LP_2001) are not read yet.
+- `lp.er.electron_flux_high_res` reads `ER_HI_TS` (`time, energy_bin`, approximately 5 s and two energies). The `energy` coordinate holds the centres from the high-rate energy table in effect at each record.
+- `electron_flux_3d` carries the `pitch_angle` coordinate in degrees. It uses the angle between the electron velocity direction and the field in the same SCD record for each of the 88 original directions.
+
+## Calibrated GRS and NS products
+
+Use `lp.grs.load("1998_016_grs.xml")` for a daily GRS spectrum table and `lp.ns.load("epitherm_neutron_high32sec.xml")` for a native NS array.
+Install `[pds]`. Source files are stored under `raw/lunar_prospector/pds-geosciences/`.
+GRS and 32-second NS `time` is in UTC, with the archive's fixed 3.28 s correction (2 s buffering and 1.28 s travel time) subtracted from the original Earth-received time.
+NS uses the companion position arrays in the original sample order. The 8-second NS position products have no timestamps.
+See [Moon maps](moon/index.md) for mapped products.
 
 Source: [PDS PPI Lunar Prospector MAG/ER Level 1B](https://pds-ppi.igpp.ucla.edu/volume/LP_1201/AAREADME.HTM)

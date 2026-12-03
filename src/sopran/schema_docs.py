@@ -9,7 +9,14 @@ from sopran.core.schema import InstrumentSchema
 
 def builtin_schemas() -> tuple[InstrumentSchema, ...]:
     from sopran.bodies.moon import MOON_SURFACE_SCHEMA
-    from sopran.missions.artemis.mission import ARTEMIS_ESA_SCHEMA, ARTEMIS_FGM_SCHEMA
+    from sopran.missions.artemis.mission import (
+        ARTEMIS_ESA_SCHEMA,
+        ARTEMIS_FGM_SCHEMA,
+        ARTEMIS_STATE_SCHEMA,
+    )
+    from sopran.missions.blue_ghost.mission import LMS_SCHEMA
+    from sopran.missions.chandrayaan1.sara import CENA_SCHEMA, SWIM_SCHEMA
+    from sopran.missions.im1 import ROLSES_SCHEMA
     from sopran.missions.kaguya.schema import (
         KAGUYA_ESA1_SCHEMA,
         KAGUYA_ESA2_SCHEMA,
@@ -22,6 +29,7 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
     )
     from sopran.missions.lunar_prospector import LP_ER_SCHEMA, LP_MAG_SCHEMA
     from sopran.missions.omni.hro import OMNI_HRO_SCHEMA
+    from sopran.missions.wind.mission import WIND_MFI_SCHEMA, WIND_SWE_SCHEMA
 
     return (
         KAGUYA_ESA1_SCHEMA,
@@ -34,6 +42,13 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         KAGUYA_LMAG_CONNECTION_SCHEMA,
         ARTEMIS_FGM_SCHEMA,
         ARTEMIS_ESA_SCHEMA,
+        ARTEMIS_STATE_SCHEMA,
+        WIND_MFI_SCHEMA,
+        WIND_SWE_SCHEMA,
+        ROLSES_SCHEMA,
+        LMS_SCHEMA,
+        SWIM_SCHEMA,
+        CENA_SCHEMA,
         LP_MAG_SCHEMA,
         LP_ER_SCHEMA,
         MOON_SURFACE_SCHEMA,

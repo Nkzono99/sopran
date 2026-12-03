@@ -34,7 +34,7 @@ class RasterSpec:
 
 
 class RasterLayer:
-    """Small 2D lon/lat raster interface for Moon map layers."""
+    """Small 2D lon/lat raster with cyclic sampling for an explicit longitude domain."""
 
     def __init__(
         self,
@@ -50,6 +50,7 @@ class RasterLayer:
         frame: str = "Moon body-fixed",
         path: Path | str | None = None,
         metadata: dict[str, Any] | None = None,
+        lon_domain: str | None = None,
     ) -> None:
         array = np.asarray(values, dtype=np.float64)
         lon_array = np.asarray(lon, dtype=np.float64)
@@ -72,6 +73,9 @@ class RasterLayer:
         self.frame = frame
         self.path = Path(path) if path is not None else None
         self.metadata = metadata or {}
+        self._sample_lon_domain = (
+            _canonical_lon_domain(lon_domain) if lon_domain is not None else None
+        )
         self.spec = RasterSpec(
             body=body,
             product=product,
@@ -96,7 +100,7 @@ class RasterLayer:
         flat = [
             self.values[
                 _nearest_index(self.lat, y),
-                _nearest_index(self.lon, _normalize_sample_lon(self.lon, x)),
+                _nearest_lon_index(self.lon, x, self._sample_lon_domain),
             ]
             for y, x in zip(lat_values.ravel(), lon_values.ravel(), strict=True)
         ]
@@ -218,6 +222,13 @@ def _import_rasterio() -> Any:
 
 def _nearest_index(axis: np.ndarray, value: float) -> int:
     return int(np.abs(axis - value).argmin())
+
+
+def _nearest_lon_index(axis: np.ndarray, value: float, lon_domain: str | None) -> int:
+    if lon_domain is not None:
+        distance = np.abs((axis - value + 180) % 360 - 180)
+        return int(distance.argmin())
+    return _nearest_index(axis, _normalize_sample_lon(axis, value))
 
 
 def _normalize_sample_lon(axis: np.ndarray, value: float) -> float:

@@ -63,6 +63,14 @@ MOON_SURFACE_SCHEMA = InstrumentSchema(
             description="Solar zenith angle on the lunar surface.",
             aliases=("solar_zenith_angle",),
         ),
+        VariableSchema(
+            name="surface_temperature",
+            dims=("lat", "lon"),
+            units="K",
+            dtype="float64",
+            frame="Moon body-fixed",
+            description="Diviner GCP bolometric brightness temperature in one local-time bin.",
+        ),
     ),
 )
 

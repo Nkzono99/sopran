@@ -1,7 +1,7 @@
 # ARTEMIS
 
 ARTEMIS is the NASA mission that has operated two THEMIS probes (P1 = THEMIS-B, P2 = THEMIS-C) in lunar orbit since 2011.
-SOPRAN retrieves the daily Level 2 CDF files from NASA SPDF (CDAWeb) and reads the FGM magnetic field and the ESA energy fluxes and moments.
+SOPRAN reads the FGM magnetic field, ESA energy fluxes, moments and quality flags, and the Moon-centred spacecraft position from NASA SPDF CDF files.
 Reading needs `cdflib` and `xarray` (`[artemis]`).
 
 ## Variables
@@ -14,6 +14,8 @@ Reading needs `cdflib` and `xarray` (`[artemis]`).
 | `art.p1.esa.ion_density` | `time` | cm^-3 | Ion density (ground-processed moment) |
 | `art.p1.esa.ion_velocity` | `time, component` | km/s | Ion velocity (GSE) |
 | `art.p1.esa.electron_density` | `time` | cm^-3 | Electron density |
+| `art.p1.esa.ion_data_quality`, `electron_data_quality` | `time` | 1 | ESA moment quality flags for the selected mode |
+| `art.p1.state.position` | `time, component` | km | Spacecraft position in Moon-centred SSE |
 
 The energies of the energy fluxes are the per-record coordinate `energy` (`time, energy_bin`, eV).
 The L2 energy tables change from record to record, for example with the spacecraft potential correction, so SOPRAN keeps the native bins
@@ -57,6 +59,7 @@ Source files are daily files named like `thb_l2_fgm_YYYYMMDD_vNN.cdf` under
 so SOPRAN picks the newest version for the day from the yearly directory listing. Retrieved files go to the Store's
 `raw/artemis/themis/<thb|thc>/l2/<fgm|esa>/YYYY/` with their source and checksum recorded. When the Store already has a file for the day,
 SOPRAN does not connect unless `download="always"`.
+Position comes from Level 1 CDF files under `l1/state/YYYY/`, stored under `raw/artemis/themis/<thb|thc>/l1/state/`.
 
 | `download` | Behavior |
 |---|---|
@@ -71,10 +74,9 @@ the default (`missing="empty"`) returns an empty result. `missing="warn"` warns 
 
 - Only the spin-resolution field (FGS) is read; the higher-rate `fgl` and `fgh` are not. The frame is GSE, and setting a `View` `frame`
   does not rotate it.
-- ESA moments are the archive's ground-processed values; spacecraft potential correction and quality flags (`*_data_quality`) are as processed
-  by the archive. The quality flags themselves are not read yet.
+- ESA moments are the archive's ground-processed values. The reader preserves the mode-specific `*_data_quality` flags: `0` indicates good records and `NaN` indicates a missing flag.
 - Ion velocity is NaN during some intervals (for P1 on 2011-07-01, values exist only from 09:24 to 21:23 UTC).
   The archived velocity can be NaN even when density and other quantities are valid.
-- Selenocentric position and the position relative to the lunar wake or the magnetosphere are not attached yet.
+- `state.position` retains its own timestamps. See [Time Alignment](../guide/alignment.md) for comparison with FGM and ESA data.
 
 Source: [NASA SPDF THEMIS](https://spdf.gsfc.nasa.gov/pub/data/themis/)
