@@ -63,7 +63,7 @@ Argument lists go in tables.
 The Japanese pages (`docs/ja/`) are primary, and the English pages (`docs/en/`) mirror them at the same paths.
 The build uses `mkdocs-static-i18n`, writing Japanese at the site root and English under `/en/`.
 Navigation titles are written in Japanese in the `nav` of `mkdocs.yml`, and their English titles in `nav_translations`.
-A missing English page falls back to the Japanese one, but `tests/test_docs_build.py` checks that every page has an English version.
+A missing English page falls back to the Japanese one, but `tests/docs/test_docs_build.py` checks that every page has an English version.
 
 The `Lang: 日本語/English` switch at the top right is `docs/overrides/partials/alternate.html`, which moves to the page at the same path in the other language.
 
@@ -78,7 +78,7 @@ The `Lang: 日本語/English` switch at the top right is `docs/overrides/partial
 
 Descriptions returned by `guide()` contain public documentation URLs. `sopran.core.pages.public_doc_urls("data/kaguya/")`
 builds both the Japanese and English URLs from a page path.
-When moving pages, update these constants and tests such as `tests/test_docs_build.py`.
+When moving pages, update these constants and tests such as `tests/docs/test_docs_build.py`.
 
 | Constant | Location |
 |---|---|

@@ -53,7 +53,7 @@ SOPRANの公開APIと内部実装を決めるときの基準です。新しい�
 
 `import sopran`に必要なのは`numpy`と`pandas`だけです。ミッション・地図・可視化の依存は用途別のextraに分け、
 その経路に入ったときに遅延importします。各extraにはSOPRANが実際にimportするパッケージだけを入れ、
-この一致を`tests/test_project_metadata.py`で確かめます。依存とビルドの設定は`pyproject.toml`が正本です。
+この一致を`tests/packaging/test_project_metadata.py`で確かめます。依存とビルドの設定は`pyproject.toml`が正本です。
 
 ## 既存のライブラリを使う
 

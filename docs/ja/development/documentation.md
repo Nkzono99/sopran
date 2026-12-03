@@ -63,7 +63,7 @@
 日本語版（`docs/ja/`）を正本とし、英語版（`docs/en/`）を同じパスに置きます。
 ビルドは`mkdocs-static-i18n`で行い、日本語版をサイトのルート、英語版を`/en/`に出力します。
 ナビゲーションの見出しは`mkdocs.yml`の`nav`に日本語で書き、英語の見出しは`nav_translations`に書きます。
-英語版のページが無いと日本語版を代わりに表示しますが、`tests/test_docs_build.py`がすべてのページの英語版があることを確かめます。
+英語版のページが無いと日本語版を代わりに表示しますが、`tests/docs/test_docs_build.py`がすべてのページの英語版があることを確かめます。
 
 ページの右上の切り替え（`Lang: 日本語/English`）は`docs/overrides/partials/alternate.html`で、同じパスの対応ページへ移ります。
 
@@ -78,7 +78,7 @@
 
 `guide()`が返す説明には、公開ドキュメントのURLが入っています。URLはページのパスから
 `sopran.core.pages.public_doc_urls("data/kaguya/")`で日本語版と英語版の両方を作ります。
-ページを移したときは、次の定数と`tests/test_docs_build.py`などのテストも直します。
+ページを移したときは、次の定数と`tests/docs/test_docs_build.py`などのテストも直します。
 
 | 定数 | 場所 |
 |---|---|

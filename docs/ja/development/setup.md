@@ -30,7 +30,7 @@ python -c "import sopran._native as native; print(native.__file__)"
 
 | 対象 | コマンド |
 |---|---|
-| 関連するテスト / 全体 | `python -m pytest -q tests/test_omni.py` / `python -m pytest -q` |
+| 関連するテスト / 全体 | `python -m pytest -q tests/missions/omni/test_omni.py` / `python -m pytest -q` |
 | 構文・lint・型 | `python -m compileall -q src` / `python -m ruff check src tests` / `python -m mypy src` |
 | Rust | `cargo test -p sopran-native` / `cargo fmt --all --check` |
 | スキーマを変えたとき | `python -m sopran.schema_docs --check docs/ja/reference/schemas.md` / `python -m sopran.schema_docs --language en --check docs/en/reference/schemas.md` |

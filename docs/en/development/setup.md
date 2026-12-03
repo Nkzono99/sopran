@@ -30,7 +30,7 @@ Run from the repository root with the virtual environment's `python`, choosing t
 
 | Target | Command |
 |---|---|
-| Related tests / all tests | `python -m pytest -q tests/test_omni.py` / `python -m pytest -q` |
+| Related tests / all tests | `python -m pytest -q tests/missions/omni/test_omni.py` / `python -m pytest -q` |
 | Syntax, lint, types | `python -m compileall -q src` / `python -m ruff check src tests` / `python -m mypy src` |
 | Rust | `cargo test -p sopran-native` / `cargo fmt --all --check` |
 | Schema changes | `python -m sopran.schema_docs --check docs/ja/reference/schemas.md` / `python -m sopran.schema_docs --language en --check docs/en/reference/schemas.md` |

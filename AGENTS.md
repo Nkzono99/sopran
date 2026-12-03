@@ -24,7 +24,7 @@ APIの階層・型・単位でデータの意味を伝え、標準の入口か�
 | `src/sopran/frames/`, `src/sopran/maps/` | 座標・時刻変換、共通raster型 |
 | `src/sopran/experimental/` | 明示importで使うER・波動候補・mission用adapterの試作 |
 | `crates/sopran-native/` | `sopran._native` として呼ぶRust拡張 |
-| `tests/` | 合成データ・fixture中心の回帰テスト |
+| `tests/` | 合成データ・fixture中心の回帰テスト。`core/`、`missions/<mission>/`、`experimental/<分野>/`など、テスト対象ごとに配置 |
 | `scripts/hpc/` | スパコン用の環境構築・ジョブ雛形（京大Slurmは `scripts/hpc/kyoto/`） |
 | `docs/ja/`, `docs/en/` | 公開ドキュメント。構成と書き方は `docs/ja/development/documentation.md`、ナビゲーションは `mkdocs.yml` |
 | `working/`, `_handoff/` | Git管理外の個別研究・試行錯誤・生成物・進捗・ログ |
@@ -64,7 +64,7 @@ APIの階層・型・単位でデータの意味を伝え、標準の入口か�
 
 | 対象 | コマンド |
 |---|---|
-| 関連テスト / 全体テスト | `python -m pytest -q tests/test_omni.py` / `python -m pytest -q` |
+| 関連テスト / 全体テスト | `python -m pytest -q tests/missions/omni/test_omni.py` / `python -m pytest -q` |
 | 構文・lint・型 | `python -m compileall -q src` / `python -m ruff check src tests` / `python -m mypy src` |
 | Rust変更 | `cargo test -p sopran-native` / `cargo fmt --all --check` |
 | schema変更 | `python -m sopran.schema_docs --check docs/ja/reference/schemas.md` / `python -m sopran.schema_docs --language en --check docs/en/reference/schemas.md` |

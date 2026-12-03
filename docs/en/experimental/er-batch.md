@@ -194,6 +194,6 @@ The templates follow this format, but confirm queue names, limits, and array-job
 
 ## Validation
 
-`tests/test_er_batch.py` checks that conversion is lossless, the prepare → run → finalize → scan flow, resuming from parts, `STOP`,
+`tests/experimental/kaguya/test_er_batch.py` checks that conversion is lossless, the prepare → run → finalize → scan flow, resuming from parts, `STOP`,
 rejection after code changes, balanced day groups, and agreement between spawn workers and in-process runs.
 Comparisons on real data use `compare`, and their results are recorded per run in `working/`.

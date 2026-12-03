@@ -53,7 +53,7 @@ and the [Schemas](../reference/schemas.md) page all come from them, which keeps 
 
 `import sopran` needs only `numpy` and `pandas`. Mission, map, and plotting dependencies are split into extras by use
 and imported lazily on the path that needs them. Each extra lists only packages SOPRAN actually imports,
-and `tests/test_project_metadata.py` checks that match. `pyproject.toml` is the source of truth for dependencies and build settings.
+and `tests/packaging/test_project_metadata.py` checks that match. `pyproject.toml` is the source of truth for dependencies and build settings.
 
 ## Reuse existing libraries
 

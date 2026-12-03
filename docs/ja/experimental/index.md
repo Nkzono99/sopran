@@ -31,7 +31,7 @@ PACE・LMAG・LRSの取得、校正、元の観測ビン、座標変換、Store�
 ERの推定結果は機器の観測量ではないため、`spn.kaguya.er`のような入口は作りません。ERの型や関数を`spn`の直下にも出しません。
 
 依存の向きは試作から通常APIへの一方向です。通常APIは試作をimportせず、この境界はテスト
-（`tests/test_experimental_boundary.py`）で確かめています。試作の結果をStoreに保存するときは、
+（`tests/experimental/test_experimental_boundary.py`）で確かめています。試作の結果をStoreに保存するときは、
 `experimental.`で始まるデータセットIDを使い、通常のプロダクトと混ぜません。
 
 以前`sopran.analysis.electron_reflection`、`sopran.analysis.waves`、`sopran.missions.kaguya.er*`、

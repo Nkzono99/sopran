@@ -84,7 +84,7 @@ and pass `fband` to its dedicated argument. No interpolation that changes the me
 
 ## Validation intervals
 
-`tests/fixtures/kaguya_wfc_wave_gold.json` is a small anchor set for catching detector regressions. It cannot serve as a complete event catalog.
+`tests/experimental/waves/fixtures/kaguya_wfc_wave_gold.json` is a small anchor set for catching detector regressions. It cannot serve as a complete event catalog.
 
 - `strict_intervals` have relatively clear quality and spectral shape, and candidates are expected to survive preset changes.
 - `review_intervals` are for people to recheck context such as state changes, data gaps, saturation, fixed lines, and solar radio bursts.

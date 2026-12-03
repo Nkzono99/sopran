@@ -111,7 +111,7 @@ global-joint、incident・integratedの各推定器と、それら専用のwarm 
 
 | 対象 | テスト |
 |---|---|
-| finite-bin、$D_\mathrm{out}$、損失（scipyの二項・beta-binomialと照合）、カウントの選別、ロスコーンの検定、オフセットと事前分布、プロファイル区間、欠測、固定$B_\mathrm{eff}$ | `tests/test_er_finite_bin.py` |
+| finite-bin、$D_\mathrm{out}$、損失（scipyの二項・beta-binomialと照合）、カウントの選別、ロスコーンの検定、オフセットと事前分布、プロファイル区間、欠測、固定$B_\mathrm{eff}$ | `tests/experimental/electron_reflection/test_er_finite_bin.py` |
 | Halekasのhard/probitでの回復、$R_m<1$、探索の一致 | `test_electron_reflection.py`、`test_electron_reflection_subunity.py`、`test_halekas_search.py` |
 | KAGUYAの入力、露出、幾何、読み込み | `test_kaguya_er.py`、`test_kaguya_er_geometry.py`、`test_kaguya_pace.py` |
 | 通常APIが試作を読み込まないこと | `test_experimental_boundary.py` |

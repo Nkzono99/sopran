@@ -84,5 +84,5 @@ Operations that are not overridden raise `PipelineError`. The PACE implementatio
 
 - Write the description returned by `guide()` in the package's `README.md` (English) and `README.ja.md`, and pass the public documentation URL to `GuidePage(url=...)`.
 - Add a page under [Data](../data/index.md) in the public documentation, following the template in [Writing Documentation](documentation.md).
-- Import optional dependencies lazily on the path that uses them and add them to an extra; `tests/test_project_metadata.py` checks that extras match actual imports.
+- Import optional dependencies lazily on the path that uses them and add them to an extra; `tests/packaging/test_project_metadata.py` checks that extras match actual imports.
 - Test units, the distinction between missing values and zeros, half-open time ranges, and cache keys with synthetic data or fixtures.

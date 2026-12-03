@@ -84,5 +84,5 @@ class MyBackend(PipelineBackend):
 
 - `guide()`が返す説明は、パッケージの中の`README.md`（英語）と`README.ja.md`に書き、公開ドキュメントのURLを`GuidePage(url=...)`に渡します。
 - 公開ドキュメントには[データ](../data/index.md)の下にページを作り、[ドキュメントの書き方](documentation.md)のひな形に沿って書きます。
-- 任意の依存は使う経路で遅延importし、extraに加えます。`tests/test_project_metadata.py`がextraと実際のimportの一致を確かめます。
+- 任意の依存は使う経路で遅延importし、extraに加えます。`tests/packaging/test_project_metadata.py`がextraと実際のimportの一致を確かめます。
 - 合成データかfixtureで、単位・欠測とゼロの区別・期間の半開区間・キャッシュのキーをテストします。

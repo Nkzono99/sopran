@@ -110,7 +110,7 @@ Previously saved data remains in the Store and can be read as regular datasets.
 
 | Target | Tests |
 |---|---|
-| finite-bin, $D_\mathrm{out}$, losses (checked against scipy binomial and beta-binomial), count selection, loss-cone test, offset and prior, profile intervals, missing bins, fixed $B_\mathrm{eff}$ | `tests/test_er_finite_bin.py` |
+| finite-bin, $D_\mathrm{out}$, losses (checked against scipy binomial and beta-binomial), count selection, loss-cone test, offset and prior, profile intervals, missing bins, fixed $B_\mathrm{eff}$ | `tests/experimental/electron_reflection/test_er_finite_bin.py` |
 | Halekas hard/probit recovery, $R_m<1$, search agreement | `test_electron_reflection.py`, `test_electron_reflection_subunity.py`, `test_halekas_search.py` |
 | KAGUYA inputs, exposure, geometry, loading | `test_kaguya_er.py`, `test_kaguya_er_geometry.py`, `test_kaguya_pace.py` |
 | The regular API does not load experiments | `test_experimental_boundary.py` |

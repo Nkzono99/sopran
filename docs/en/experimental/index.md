@@ -31,7 +31,7 @@ PACE, LMAG, and LRS retrieval, calibration, native bins, coordinate transforms, 
 ER estimates are not instrument observations, so there is no `spn.kaguya.er` entry point, and ER types and functions are not re-exported under `spn`.
 
 Dependencies point one way, from experiments to the regular API. The regular API never imports experiments, and
-`tests/test_experimental_boundary.py` checks this boundary. When saving experimental results in the Store, use dataset IDs that start with
+`tests/experimental/test_experimental_boundary.py` checks this boundary. When saving experimental results in the Store, use dataset IDs that start with
 `experimental.` so they never mix with regular products.
 
 Experiments that used to live in `sopran.analysis.electron_reflection`, `sopran.analysis.waves`, `sopran.missions.kaguya.er*`,

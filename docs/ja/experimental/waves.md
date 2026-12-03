@@ -84,7 +84,7 @@ events = result.events_to_polars(mission="kaguya", instrument="lrs_wfc_h")
 
 ## 検証用の区間
 
-`tests/fixtures/kaguya_wfc_wave_gold.json`は、検出器の退行を見つけるための小さな基準集合です。イベントを網羅したカタログとしては使えません。
+`tests/experimental/waves/fixtures/kaguya_wfc_wave_gold.json`は、検出器の退行を見つけるための小さな基準集合です。イベントを網羅したカタログとしては使えません。
 
 - `strict_intervals`は、品質とスペクトルの形が比較的はっきりしていて、プリセットを変えても候補が残るはずの区間です。
 - `review_intervals`は、状態の切り替わり、データの切れ目、飽和、固定線、太陽電波などの文脈を人が確かめ直す区間です。

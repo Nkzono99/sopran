@@ -105,7 +105,8 @@ def test_standard_linear_resampling_does_not_import_experiments() -> None:
 
 
 def test_standard_modules_do_not_depend_on_experimental_implementations() -> None:
-    root = Path(__file__).parents[1] / "src" / "sopran"
+    root = Path(__file__).resolve().parents[2] / "src" / "sopran"
+    assert root.is_dir(), root
     violations = []
     for path in root.rglob("*.py"):
         if "experimental" in path.relative_to(root).parts:

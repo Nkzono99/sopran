@@ -193,6 +193,6 @@ er_batch.write_input_days(spn.Store(), "<build>", {"2008-02-10": rows})
 
 ## 検証
 
-`tests/test_er_batch.py`で、変換で値が失われないこと、prepare→run→finalize→scanの流れ、partからの再開、`STOP`、
+`tests/experimental/kaguya/test_er_batch.py`で、変換で値が失われないこと、prepare→run→finalize→scanの流れ、partからの再開、`STOP`、
 コードが変わったときの拒否、日の均等な割り振り、spawnのワーカーとプロセス内実行の一致を確かめています。
 実データでの照合は`compare`で行い、その結果は各実行の記録として`working/`に残します。
