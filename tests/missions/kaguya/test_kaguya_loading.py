@@ -79,6 +79,22 @@ def test_kaguya_esa1_calibration_loads_local_store_tables(tmp_path) -> None:
     assert calibration.info[0]["gfactor_4x16"][0, 1, 2, 3] == pytest.approx(4.5)
 
 
+def test_kaguya_calibration_reads_shared_raw_without_contacting_provider(tmp_path) -> None:
+    shared = Store(tmp_path / "shared")
+    store = Store(tmp_path / "local", shared_raw_root=shared.raw_path())
+    kg = Kaguya(store=store)
+    remote_file = kg.esa1.calibration_remote_files()[0]
+    parts = ("kaguya", "calibration", "pace", *remote_file.split("/"))
+    table = shared.raw_path(*parts)
+    table.parent.mkdir(parents=True)
+    table.write_text("AZ AZ64 AZ16\n3 22.5 67.5\n", encoding="utf-8")
+
+    assert kg.esa1.calibration_files(download="never") == [store.raw_path(*parts)]
+    calibration = kg.esa1.load_calibration(download="never")
+    assert calibration.fov[0]["az64"][3] == pytest.approx(22.5)
+    assert table.read_text(encoding="utf-8") == "AZ AZ64 AZ16\n3 22.5 67.5\n"
+
+
 def test_kaguya_calibration_resolves_tables_from_public_fallback_root(tmp_path) -> None:
     fallback = tmp_path / "legacy" / "public"
     fov_file = fallback / "FOV_ANGLE_070726/ESAS2/esas2-ch_angle"

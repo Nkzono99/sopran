@@ -83,8 +83,12 @@ class LpFileSource:
         """Return the local table, retrieving it per ``download``; ``None`` when there is none."""
 
         target = self.local_path(provider_path)
-        if target.exists() and download != "always":
-            return target
+        if download != "always":
+            target = self.store.raw_input_path(
+                "lunar_prospector", "pds3", *provider_path.split("/")
+            )
+            if target.exists():
+                return target
         if download == "never":
             return None
         try:

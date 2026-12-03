@@ -31,6 +31,7 @@ class SessionConfig:
     frame: str | None = None
     cache: bool | None = None
     backends: Mapping[str, str] = field(default_factory=dict)
+    shared_raw_root: Path | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -43,6 +44,8 @@ class SessionConfig:
             "cache_root",
             None if self.cache_root is None else Path(self.cache_root),
         )
+        if self.shared_raw_root is not None:
+            object.__setattr__(self, "shared_raw_root", Path(self.shared_raw_root))
         object.__setattr__(
             self,
             "project_root",
@@ -170,15 +173,17 @@ def resolve_store_roots(
     cache_root: Path | str | None = None,
     *,
     project_root: Path | None = None,
-) -> tuple[Path, Path]:
-    """Resolve the Store data root and cache root for every entry point in one order.
+    shared_raw_root: Path | str | None = None,
+) -> tuple[Path, Path, Path | None]:
+    """Resolve the local data, local cache, and optional shared raw directories.
 
     Each root is taken from the argument, the session (``spn.config.use``), the
     environment (``SOPRAN_DATA_ROOT`` / ``SOPRAN_CACHE_ROOT``), the project
     ``[store]`` table, and the user ``[store]`` table, in that order. The data root
     falls back to ``<project root>/sopran_data`` and the cache root to
     ``<data root>/cache``. ``project_root`` defaults to :func:`default_project_root`,
-    so ``Store()`` and ``spn.kaguya`` resolve to the same Store.
+    so ``Store()`` and ``spn.kaguya`` resolve to the same Store. The optional
+    shared raw root follows the same order and has no fallback directory.
     """
 
     session = current_session_config()
@@ -218,7 +223,10 @@ def resolve_store_roots(
         base, _ = project_store_config()
         data_root = base / DEFAULT_STORE_DIRNAME
     resolved_cache = resolve(cache_root, session.cache_root, "SOPRAN_CACHE_ROOT", "cache_root")
-    return data_root, resolved_cache if resolved_cache is not None else data_root / "cache"
+    shared = resolve(
+        shared_raw_root, session.shared_raw_root, "SOPRAN_SHARED_RAW_ROOT", "shared_raw_root"
+    )
+    return data_root, resolved_cache if resolved_cache is not None else data_root / "cache", shared
 
 
 def reset_session_config() -> SessionConfig:
@@ -234,6 +242,7 @@ def use_session_config(
     store: object | None = None,
     data_root: Path | str | None = None,
     cache_root: Path | str | None = None,
+    shared_raw_root: Path | str | None = None,
     project: Path | str | None = None,
     project_root: Path | str | None = None,
     artifact_root: Path | str | None = None,
@@ -245,10 +254,11 @@ def use_session_config(
     """Update process-local defaults used by top-level shortcuts."""
 
     global _SESSION_CONFIG
-    store_root, resolved_cache_root = _coerce_store_roots(
+    store_root, resolved_cache_root, resolved_shared_root = _coerce_store_roots(
         store,
         data_root=data_root,
         cache_root=cache_root,
+        shared_raw_root=shared_raw_root,
     )
     resolved_project_root = _coerce_project_root(project, project_root=project_root)
     if download is not None:
@@ -258,6 +268,9 @@ def use_session_config(
         store_root=store_root if store_root is not None else current.store_root,
         cache_root=(
             resolved_cache_root if resolved_cache_root is not None else current.cache_root
+        ),
+        shared_raw_root=(
+            resolved_shared_root if resolved_shared_root is not None else current.shared_raw_root
         ),
         project_root=(
             resolved_project_root
@@ -281,6 +294,7 @@ def using_session_config(
     store: object | None = None,
     data_root: Path | str | None = None,
     cache_root: Path | str | None = None,
+    shared_raw_root: Path | str | None = None,
     project: Path | str | None = None,
     project_root: Path | str | None = None,
     artifact_root: Path | str | None = None,
@@ -298,6 +312,7 @@ def using_session_config(
             store=store,
             data_root=data_root,
             cache_root=cache_root,
+            shared_raw_root=shared_raw_root,
             project=project,
             project_root=project_root,
             artifact_root=artifact_root,
@@ -315,6 +330,7 @@ def save_user_config(
     store: object | None = None,
     data_root: Path | str | None = None,
     cache_root: Path | str | None = None,
+    shared_raw_root: Path | str | None = None,
     project: Path | str | None = None,
     project_root: Path | str | None = None,
     artifact_root: Path | str | None = None,
@@ -327,21 +343,24 @@ def save_user_config(
 
     config, path = read_user_config()
     updated = dict(config)
-    store_root, resolved_cache_root = _coerce_store_roots(
+    store_root, resolved_cache_root, resolved_shared_root = _coerce_store_roots(
         store,
         data_root=data_root,
         cache_root=cache_root,
+        shared_raw_root=shared_raw_root,
     )
     resolved_project_root = _coerce_project_root(project, project_root=project_root)
     if download is not None:
         _validate_download(download)
 
-    if store_root is not None or resolved_cache_root is not None:
+    if any(root is not None for root in (store_root, resolved_cache_root, resolved_shared_root)):
         store_config = dict(config_section(updated, "store"))
         if store_root is not None:
             store_config["data_root"] = str(store_root)
         if resolved_cache_root is not None:
             store_config["cache_root"] = str(resolved_cache_root)
+        if resolved_shared_root is not None:
+            store_config["shared_raw_root"] = str(resolved_shared_root)
         updated["store"] = store_config
 
     if resolved_project_root is not None or artifact_root is not None:
@@ -423,17 +442,20 @@ def _coerce_store_roots(
     *,
     data_root: Path | str | None,
     cache_root: Path | str | None,
-) -> tuple[Path | None, Path | None]:
+    shared_raw_root: Path | str | None,
+) -> tuple[Path | None, Path | None, Path | None]:
     if store is not None and data_root is not None:
         raise ValueError("Use either store=... or data_root=..., not both")
     resolved_cache_root = Path(cache_root) if cache_root is not None else None
+    resolved_shared_root = Path(shared_raw_root) if shared_raw_root is not None else None
     if store is None:
         return (
             Path(data_root) if data_root is not None else None,
             resolved_cache_root,
+            resolved_shared_root,
         )
     if isinstance(store, str | Path):
-        return Path(store), resolved_cache_root
+        return Path(store), resolved_cache_root, resolved_shared_root
 
     root = getattr(store, "root", None)
     if root is None:
@@ -442,7 +464,11 @@ def _coerce_store_roots(
         store_cache_root = getattr(store, "cache_root", None)
         if store_cache_root is not None:
             resolved_cache_root = Path(store_cache_root)
-    return Path(root), resolved_cache_root
+    if resolved_shared_root is None:
+        store_shared_root = getattr(store, "shared_raw_root", None)
+        if store_shared_root is not None:
+            resolved_shared_root = Path(store_shared_root)
+    return Path(root), resolved_cache_root, resolved_shared_root
 
 
 def _coerce_project_root(

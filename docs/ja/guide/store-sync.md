@@ -36,6 +36,21 @@ sopran-store --data-root /path/to/sopran_data sync-list --raw spice > files.txt
 
 `--layer`、`--variant`で層と計算条件を絞れます。`--all`は試行錯誤中のものを含む全データセットを対象にします。
 
+## 元ファイルを共有する
+
+共有する元ファイルを選び、Storeの`raw/`内の相対パスを保って研究室のストレージへコピーします。
+KAGUYA PACEの校正テーブルを置く場合は、共有先の`raw/kaguya/calibration/pace/`にコピーします。
+
+```bash
+mkdir -p /mnt/lab/sopran/raw/kaguya/calibration/pace
+rsync -av --delay-updates /path/to/sopran_data/raw/kaguya/calibration/pace/ \
+  /mnt/lab/sopran/raw/kaguya/calibration/pace/
+```
+
+元ファイルに付属する`.sopran.json`やラベルファイルは一緒に置きます。マニフェストがある場合は、
+SOPRANが手元に取り込む際にチェックサムを照合します。
+共有先のアクセス権はストレージ側で管理し、利用者は[設定](configuration.md#研究室の共有ストレージ)で`shared_raw_root`を指定します。
+
 ## 運べる理由
 
 Storeは次の約束を守るように書いています。送り先のルートのパスが違っても、同じデータセットとして使えます。

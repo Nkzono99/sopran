@@ -84,10 +84,11 @@ def moon_me_spice_kernels(
     _validate_download_mode(download)
     paths: list[Path] = []
     missing: list[Path] = []
+    raw_path = store.raw_path if download == "always" else store.raw_input_path
     for spec in MOON_ME_SPICE_KERNELS:
-        target = store.raw_path("spice", "kernels", *spec.relative_path)
+        target = raw_path("spice", "kernels", *spec.relative_path)
         if target.exists() and download != "always":
-            _register_kernel(store, spec, target)
+            _register_kernel(store, spec, target, overwrite=False)
             paths.append(target)
             continue
         if download == "never":
@@ -116,10 +117,11 @@ def selene_spice_kernels(
     paths = list(moon_me_spice_kernels(store, download=download))
     specs = (*SELENE_STATIC_SPICE_KERNELS, *_selene_ck_specs(time))
     missing: list[Path] = []
+    raw_path = store.raw_path if download == "always" else store.raw_input_path
     for spec in specs:
-        target = store.raw_path("spice", "kernels", *spec.relative_path)
+        target = raw_path("spice", "kernels", *spec.relative_path)
         if target.exists() and download != "always":
-            _register_kernel(store, spec, target, provider="darts-selene-spice")
+            _register_kernel(store, spec, target, provider="darts-selene-spice", overwrite=False)
             paths.append(target)
             continue
         if download == "never":
@@ -183,6 +185,7 @@ def _register_kernel(
     target: Path,
     *,
     provider: str = "naif-generic-kernels",
+    overwrite: bool = True,
 ) -> None:
     store.register_raw_file(
         target,
@@ -190,6 +193,7 @@ def _register_kernel(
         provider=provider,
         provider_path=spec.provider_path,
         download_url=spec.url,
+        overwrite=overwrite,
     )
 
 

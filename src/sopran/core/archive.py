@@ -53,6 +53,18 @@ def newest_version(names: Iterable[str], pattern: Pattern[str]) -> str | None:
     return max(matches)[1] if matches else None
 
 
+def newest_local_version(directories: Iterable[Path], pattern: Pattern[str]) -> str | None:
+    """Select the newest matching file in the first directory that contains one."""
+
+    for directory in directories:
+        name = newest_version(
+            (path.name for path in directory.glob("*") if path.is_file()), pattern
+        )
+        if name is not None:
+            return name
+    return None
+
+
 @dataclass(frozen=True)
 class ArchiveFiles:
     store: Store
@@ -61,6 +73,12 @@ class ArchiveFiles:
     base_url: str
 
     def path(self, relative: str) -> Path:
+        return self.store.raw_path(*self._raw_parts(relative))
+
+    def locations(self, relative: str) -> tuple[Path, ...]:
+        return self.store.raw_locations(*self._raw_parts(relative))
+
+    def _raw_parts(self, relative: str) -> tuple[str, ...]:
         parts = PurePosixPath(relative)
         if (
             not parts.parts
@@ -70,14 +88,18 @@ class ArchiveFiles:
             or "\\" in relative
         ):
             raise ValueError(f"Expected an archive-relative path: {relative!r}")
-        return self.store.raw_path(self.mission, self.provider, *parts.parts)
+        return self.mission, self.provider, *parts.parts
 
     def fetch(
         self, relative: str, *, download: DownloadMode, url: str | None = None
     ) -> Path | None:
-        target = self.path(relative)
-        if target.is_file() and download != "always":
-            return target
+        parts = self._raw_parts(relative)
+        if download == "always":
+            target = self.store.raw_path(*parts)
+        else:
+            target = self.store.raw_input_path(*parts)
+            if target.is_file():
+                return target
         if download == "never":
             return None
         url = url or self.base_url + relative

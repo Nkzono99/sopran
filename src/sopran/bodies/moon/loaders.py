@@ -80,7 +80,8 @@ def surface_data_path(
         raise ValueError("download must be 'never', 'missing', or 'always'")
     source_info = endpoint.source_info(source)
     resolved_store = coerce_store(store)
-    candidate = resolved_store.raw_path("moon", endpoint.product, source_info.filename)
+    raw_path = resolved_store.raw_path if download == "always" else resolved_store.raw_input_path
+    candidate = raw_path("moon", endpoint.product, source_info.filename)
     if candidate.exists() and download != "always":
         return candidate
     if download in {"missing", "always"}:

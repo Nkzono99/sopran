@@ -334,7 +334,8 @@ class Omni:
         return frame
 
     def _year(self, year: int, policy: DownloadMode) -> tuple[Path, pd.DataFrame]:
-        path = self.store.raw_path("omni", f"omni2_{year}.dat")
+        raw_path = self.store.raw_path if policy == "always" else self.store.raw_input_path
+        path = raw_path("omni", f"omni2_{year}.dat")
         if path.is_file() and policy != "always":
             frame = read_omni_hourly(path)
             _check_year(frame, year)

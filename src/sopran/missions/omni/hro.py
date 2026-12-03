@@ -390,7 +390,8 @@ class OmniHighResolution:
 
     def _month(self, year: int, month: int, policy: DownloadMode) -> tuple[Path, pd.DataFrame]:
         name = self._filename(year, month)
-        path = self.store.raw_path("omni", self.directory, f"{year:04d}", name)
+        raw_path = self.store.raw_path if policy == "always" else self.store.raw_input_path
+        path = raw_path("omni", self.directory, f"{year:04d}", name)
         if path.is_file() and policy != "always":
             return path, self._read(path)
         if policy == "never":

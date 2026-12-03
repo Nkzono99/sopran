@@ -20,7 +20,7 @@ from urllib.request import urlopen
 
 import numpy as np
 
-from sopran.core.archive import newest_version
+from sopran.core.archive import newest_local_version, newest_version
 from sopran.core.cdf import cdf_raw, cdf_values, open_cdf
 from sopran.core.config import DownloadMode
 from sopran.core.errors import DecodeError
@@ -64,10 +64,11 @@ class ArtemisFileSource:
         if not isfinite(self.timeout_seconds) or self.timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be finite and positive")
 
+    def _directory_parts(self, probe_id: str, instrument: str, year: int) -> tuple[str, ...]:
+        return "artemis", "themis", probe_id, _level(instrument), instrument, f"{year:04d}"
+
     def local_dir(self, probe_id: str, instrument: str, year: int) -> Path:
-        return self.store.raw_path(
-            "artemis", "themis", probe_id, _level(instrument), instrument, f"{year:04d}"
-        )
+        return self.store.raw_path(*self._directory_parts(probe_id, instrument, year))
 
     def file_for_day(
         self, probe_id: str, instrument: str, day: date, *, download: DownloadMode
@@ -75,12 +76,13 @@ class ArtemisFileSource:
         """Return the newest local or remote file for ``day``; ``None`` when there is none."""
 
         pattern = _file_pattern(probe_id, instrument, day)
-        directory = self.local_dir(probe_id, instrument, day.year)
-        local = newest_version(
-            (path.name for path in directory.glob("*.cdf") if path.is_file()), pattern
-        )
-        if local is not None and download != "always":
-            return directory / local
+        if download != "always":
+            parts = self._directory_parts(probe_id, instrument, day.year)
+            local = newest_local_version(self.store.raw_locations(*parts), pattern)
+            if local is not None:
+                path = self.store.raw_input_path(*parts, local)
+                if path.is_file():
+                    return path
         if download == "never":
             return None
         name = newest_version(self._listing(probe_id, instrument, day.year), pattern)

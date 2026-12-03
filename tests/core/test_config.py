@@ -7,6 +7,32 @@ import pytest
 import sopran as spn
 
 
+def test_shared_raw_root_resolves_for_explicit_project_and_session(tmp_path, monkeypatch) -> None:
+    user = tmp_path / "user" / "config.toml"
+    monkeypatch.setenv("SOPRAN_CONFIG", str(user))
+    monkeypatch.delenv("SOPRAN_SHARED_RAW_ROOT", raising=False)
+    monkeypatch.chdir(tmp_path)
+    spn.config.save_user(shared_raw_root="user-raw")
+    assert spn.Store().shared_raw_root == user.parent / "user-raw"
+
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "sopran.toml").write_text(
+        '[store]\nshared_raw_root = "group-raw"\n', encoding="utf-8"
+    )
+    assert spn.Project(project).store.shared_raw_root == project / "group-raw"
+
+    env_raw = tmp_path / "env-raw"
+    monkeypatch.setenv("SOPRAN_SHARED_RAW_ROOT", str(env_raw))
+    assert spn.Project(project).store.shared_raw_root == env_raw
+    session_store = spn.Store(tmp_path / "data", shared_raw_root=tmp_path / "session-raw")
+    with spn.config.using(store=session_store):
+        assert spn.Project(project).store.shared_raw_root == session_store.shared_raw_root
+        explicit = tmp_path / "explicit-raw"
+        assert spn.Store(shared_raw_root=explicit).shared_raw_root == explicit
+    assert spn.Project(project).store.shared_raw_root == env_raw
+
+
 def test_session_config_use_sets_default_store_for_shortcuts(
     tmp_path,
     monkeypatch: pytest.MonkeyPatch,

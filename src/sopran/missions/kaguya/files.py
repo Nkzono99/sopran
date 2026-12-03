@@ -10,6 +10,8 @@ from urllib.error import ContentTooShortError
 from urllib.request import urlopen
 from uuid import uuid4
 
+from sopran.core.store import Store
+
 PUBLIC_BASE_URL = "https://data.darts.isas.jaxa.jp/pub/pds3/"
 
 
@@ -18,8 +20,9 @@ class KaguyaFileSource:
     local_root: Path
     remote_base_url: str = PUBLIC_BASE_URL
     fallback_roots: tuple[Path, ...] = ()
+    store: Store | None = None
 
-    def local_path(self, remote_file: str) -> Path:
+    def local_path(self, remote_file: str, *, include_shared: bool = True) -> Path:
         primary = self.local_root / remote_file
         if primary.exists():
             return primary
@@ -27,6 +30,9 @@ class KaguyaFileSource:
             fallback = root / remote_file
             if fallback.exists():
                 return fallback
+        if include_shared and self.store is not None:
+            relative = primary.relative_to(self.store.raw_path())
+            return self.store.raw_input_path(*relative.parts)
         return primary
 
     def remote_url(self, remote_file: str) -> str:
@@ -38,9 +44,10 @@ class KaguyaFileSource:
         """Download atomically with a finite timeout on connection/read operations."""
         if not isfinite(timeout_seconds) or timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be finite and positive")
-        existing = self.local_path(remote_file)
-        if existing.exists() and not overwrite:
-            return existing
+        if not overwrite:
+            existing = self.local_path(remote_file)
+            if existing.exists():
+                return existing
         target = self.local_root / remote_file
         target.parent.mkdir(parents=True, exist_ok=True)
         temp = _temporary_download_path(target)

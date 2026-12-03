@@ -16,7 +16,6 @@ from sopran.core.config import (
     read_project_config,
     read_user_config,
     resolve_download_mode,
-    resolve_store_roots,
 )
 from sopran.core.errors import ConfigError
 from sopran.core.plotting import PlotItem, PlotStack, stack
@@ -65,7 +64,7 @@ class Project:
         artifact_root: Path | str | None = None,
     ) -> None:
         self.root = Path(root)
-        self.store = store or Store(*resolve_store_roots(project_root=self.root))
+        self.store = store or Store(project_root=self.root)
         self.artifact_root = self._configured_artifact_root(artifact_root)
 
     @classmethod

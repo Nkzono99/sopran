@@ -1,15 +1,21 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 from cdflib import cdfepoch
 from cdflib.cdfwrite import CDF
 
 import sopran as spn
 
 
-def test_wind_swe_reads_newest_daily_cdf_with_native_epoch_and_quality(tmp_path) -> None:
-    store = spn.Store(tmp_path)
-    directory = store.raw_path("wind", "nasa-spdf", "swe", "swe_k0", "2009")
+@pytest.mark.parametrize("use_share", [False, True])
+def test_wind_swe_reads_newest_daily_cdf_with_native_epoch_and_quality(tmp_path, use_share) -> None:
+    source = spn.Store(tmp_path / "source")
+    store = (
+        spn.Store(tmp_path / "local", shared_raw_root=source.raw_path()) if use_share else source
+    )
+    parts = ("wind", "nasa-spdf", "swe", "swe_k0", "2009")
+    directory = source.raw_path(*parts)
     directory.mkdir(parents=True)
     (directory / "wi_k0_swe_20090309_v9.cdf").write_bytes(b"old")
     path = directory / "wi_k0_swe_20090309_v10.cdf"
@@ -39,7 +45,7 @@ def test_wind_swe_reads_newest_daily_cdf_with_native_epoch_and_quality(tmp_path)
     view = spn.Project(tmp_path, store=store).view(time=time, download="never")
     result = view.wind.swe.proton_density.load(missing="error")
     array = result.to_xarray()
-    assert result.files == (path,)
+    assert result.files == (store.raw_path(*parts, path.name),)
     np.testing.assert_array_equal(array.values, [5.0])
     np.testing.assert_array_equal(array.data_quality.values, [130])
     assert array.time.values[0] == np.datetime64("2009-03-09T00:00:00.500")

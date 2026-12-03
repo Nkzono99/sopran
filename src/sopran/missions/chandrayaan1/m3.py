@@ -10,7 +10,12 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from sopran.core.archive import ArchiveFiles, list_archive_files, newest_version
+from sopran.core.archive import (
+    ArchiveFiles,
+    list_archive_files,
+    newest_local_version,
+    newest_version,
+)
 from sopran.core.config import DownloadMode, resolve_download_mode
 from sopran.core.errors import DatasetNotFoundError, DecodeError
 
@@ -60,7 +65,11 @@ class MoonMineralogyMapper:
             self._directories(observation), ("RFL", "LOC"), ("L2", "L1B"), strict=True
         ):
             pattern = re.compile(rf"{observation}_V(\d+)_{kind}\.HDR", re.IGNORECASE)
-            name = newest_version((p.name for p in files.path(directory).glob("*")), pattern)
+            name = (
+                None
+                if policy == "always"
+                else newest_local_version(files.locations(directory), pattern)
+            )
             if policy == "always" or (name is None and policy == "missing"):
                 name = newest_version(list_archive_files(_BASE + directory), pattern)
             if name is None:

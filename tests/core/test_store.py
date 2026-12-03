@@ -11,8 +11,46 @@ import pytest
 import sopran as spn
 import sopran.core.store as store_module
 from sopran import Store
+from sopran.core.archive import ArchiveFiles
+from sopran.core.errors import DownloadError
 from sopran.core.schema import InstrumentSchema, VariableSchema
 from sopran.missions.kaguya.schema import KAGUYA_ESA1_SCHEMA
+
+
+def test_archive_reads_shared_raw_and_reuses_local_copy(tmp_path) -> None:
+    shared = Store(tmp_path / "shared")
+    store = Store(tmp_path / "local", shared_raw_root=shared.raw_path())
+    files = ArchiveFiles(store, "mission", "provider", "https://example.invalid/")
+    source = shared.raw_path("mission", "provider", "file.tab")
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"shared raw file")
+    original = shared.register_raw_file(source, mission="mission", provider="provider")
+
+    local = files.fetch("file.tab", download="missing")
+    assert local == files.path("file.tab")
+    assert local is not None and local.read_bytes() == b"shared raw file"
+    copied = store.raw_file(local)
+    assert copied.manifest() == original.manifest()
+    assert copied.verify_checksum()
+
+    source.rename(source.with_name("unavailable.tab"))
+    assert files.fetch("file.tab", download="never") == local
+    assert files.fetch("absent.tab", download="never") is None
+
+
+def test_shared_raw_rejects_checksum_mismatch_without_leaving_a_local_file(tmp_path) -> None:
+    shared = Store(tmp_path / "shared")
+    store = Store(tmp_path / "local", shared_raw_root=shared.raw_path())
+    parts = ("mission", "provider", "file.tab")
+    source = shared.raw_path(*parts)
+    source.parent.mkdir(parents=True)
+    source.write_bytes(b"registered data")
+    shared.register_raw_file(source, mission="mission", provider="provider")
+    source.write_bytes(b"different data")
+
+    with pytest.raises(DownloadError, match="does not match its manifest"):
+        store.raw_input_path(*parts)
+    assert not list(store.raw_path(*parts).parent.iterdir())
 
 
 def test_store_uses_environment_roots_when_paths_are_not_explicit(

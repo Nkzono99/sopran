@@ -10,7 +10,12 @@ from typing import TYPE_CHECKING, Literal, cast
 
 import numpy as np
 
-from sopran.core.archive import ArchiveFiles, list_archive_files, newest_version
+from sopran.core.archive import (
+    ArchiveFiles,
+    list_archive_files,
+    newest_local_version,
+    newest_version,
+)
 from sopran.core.cdf import cdf_epoch, cdf_values, open_cdf
 from sopran.core.config import DownloadMode, resolve_download_mode
 from sopran.core.data import SopranArray
@@ -97,8 +102,11 @@ class WindVariable:
         for day in selected.days():
             directory = self._directory(day[:4])
             pattern = re.compile(rf"{self.dataset}_{day.replace('-', '')}_v(\d+)\.cdf")
-            local = files.path(directory)
-            name = newest_version((p.name for p in local.glob("*.cdf") if p.is_file()), pattern)
+            name = (
+                None
+                if policy == "always"
+                else newest_local_version(files.locations(directory), pattern)
+            )
             if policy == "always" or (name is None and policy == "missing"):
                 if directory not in listings:
                     listings[directory] = list_archive_files(f"{_BASE}{directory}/")

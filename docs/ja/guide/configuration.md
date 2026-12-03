@@ -29,7 +29,7 @@ with spn.config.using(store="/path/to/other_data"):
 spn.config.reset()                        # セッション設定を消す
 ```
 
-`use`と`using`は`store`（または`data_root`と`cache_root`）、`project`、`artifact_root`、`download`、
+`use`と`using`は`store`（または`data_root`と`cache_root`）、`shared_raw_root`、`project`、`artifact_root`、`download`、
 `frame`、`cache`、`backends`を受け取ります。設定ファイルは書き換えません。
 
 `spn.Store("/path")`はStoreのオブジェクトを作るだけで、`spn.kaguya`が使うStoreは変わりません。
@@ -100,6 +100,25 @@ stop = "2008-02-02T00:00:00"
 
 `[cases.*]`の書き方は[期間・領域・解析条件](views-cases.md#case)にあります。
 
+## 研究室の共有ストレージ
+
+NASなどをファイルシステムとしてマウントし、共有Storeの`raw/`ディレクトリを指定します。
+利用者ごとにマウント先が異なる場合は、ユーザー設定ファイルか環境変数に書きます。
+
+```toml
+[store]
+data_root = "/path/to/my/sopran_data"
+shared_raw_root = "/mnt/lab/sopran/raw"
+```
+
+Windowsでは、`shared_raw_root = '\\lab-nas\sopran\raw'`のようにUNCパスも指定できます。
+Pythonでは`spn.config.use(shared_raw_root=...)`や`spn.Store(..., shared_raw_root=...)`を使えます。
+
+SOPRANは各元ファイルを手元のStore、共有先、配布元の順で探します。共有先で見つかったファイルは
+同じ相対パスで手元のStoreにコピーします。取得済みのファイルは共有先が利用できないときも読めます。
+解析結果とキャッシュの保存先は手元のStoreの設定に従います。
+共有先への配置は管理者や利用者が行います。[元ファイルの共有手順](store-sync.md#元ファイルを共有する)を参照してください。
+
 ## 環境変数
 
 | 変数 | 役割 |
@@ -107,6 +126,7 @@ stop = "2008-02-02T00:00:00"
 | `SOPRAN_CONFIG` | ユーザー設定ファイルのパス |
 | `SOPRAN_DATA_ROOT` | Storeのルート |
 | `SOPRAN_CACHE_ROOT` | キャッシュのルート。未指定なら`<Storeのルート>/cache` |
+| `SOPRAN_SHARED_RAW_ROOT` | 共有Storeの`raw/`ディレクトリ |
 | `SOPRAN_ARTIFACT_ROOT` | `project.save()`の保存先 |
 | `SOPRAN_DOWNLOAD_MODE` | ダウンロード方針の既定 |
 | `SOPRAN_OFFLINE` | `1`、`true`、`yes`、`on`のとき、ダウンロード方針の既定を`never`にする |
@@ -115,14 +135,14 @@ stop = "2008-02-02T00:00:00"
 
 | 値 | 動作 |
 |---|---|
-| `missing`（既定） | Storeに無い元ファイルだけを取得する |
-| `never` | 通信しない。必要なファイルが無ければ例外、または空の結果（`missing=`の指定による） |
-| `always` | 既存のファイルがあっても取得し直す |
+| `missing`（既定） | 手元と共有先の両方に無い元ファイルを配布元から取得する |
+| `never` | 手元と設定済みの共有先を使う。配布元には接続せず、ファイルが無ければ例外、または空の結果（`missing=`の指定による） |
+| `always` | 配布元から取得し直す |
 
 ミッションのオブジェクト（`spn.Kaguya(download=...)`）、`View`、各`load(download=...)`で指定できます。
 スーパーコンピューターの計算ノードのように外部へ通信できない環境では、`SOPRAN_OFFLINE=1`を設定してください。
 環境変数は設定ファイル（`sopran.toml`、ユーザー設定）より優先するので、ファイルに`download = "missing"`と書いてあっても
-その計算機では通信しません。コードで明示した値（引数、`spn.config.use`）は環境変数より優先します。
+その計算機では配布元に接続しません。コードで明示した値（引数、`spn.config.use`）は環境変数より優先します。
 
 ## 優先順位
 
@@ -132,6 +152,7 @@ stop = "2008-02-02T00:00:00"
 |---|---|
 | Storeのルート | 引数（`Store(root)`、`store=`） > セッション > `SOPRAN_DATA_ROOT` > Projectの`[store]` > ユーザー設定の`[store]` > `<Projectのルート>/sopran_data` |
 | キャッシュのルート | 上と同じ順で`cache_root`・`SOPRAN_CACHE_ROOT`を探し、無ければ`<Storeのルート>/cache` |
+| 共有元ファイルのルート | 上と同じ順で`shared_raw_root`・`SOPRAN_SHARED_RAW_ROOT`を探し、無ければ手元のStoreだけを使う |
 | Projectのルート（短い入口・`spn.view`・`spn.Store()`） | セッションの`project=` > 親方向で最初に見つかった`sopran.toml` > ユーザー設定の`[project].root` > カレントディレクトリ |
 | 成果物の保存先 | 引数 > セッション > `SOPRAN_ARTIFACT_ROOT` > Projectの`[project]` > ユーザー設定の`[project]` > Projectのルート |
 | ダウンロード | 引数（`load`・ミッション・`View`） > セッション > `SOPRAN_OFFLINE` > `SOPRAN_DOWNLOAD_MODE` > Caseの値 > Projectの`[defaults]` > ユーザー設定の`[defaults]` > `missing` |

@@ -5,16 +5,18 @@ import os
 import sys
 from collections.abc import Mapping
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import InitVar, dataclass, field
 from datetime import UTC, datetime
 from functools import lru_cache
 from hashlib import sha256
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+from shutil import copyfileobj
+from tempfile import NamedTemporaryFile
 from typing import Any, cast
 
 from sopran.core.config import resolve_store_roots
-from sopran.core.errors import DatasetNotFoundError
+from sopran.core.errors import DatasetNotFoundError, DownloadError
 from sopran.core.schema import InstrumentSchema, VariableSchema, validate_schema
 from sopran.core.time import TimeRange, period
 
@@ -49,11 +51,19 @@ class Store:
 
     root: Path | str | None = None
     cache_root: Path | str | None = None
+    shared_raw_root: Path | str | None = field(default=None, kw_only=True)
+    project_root: InitVar[Path | None] = field(default=None, kw_only=True)
 
-    def __post_init__(self) -> None:
-        root, cache_root = resolve_store_roots(self.root, self.cache_root)
+    def __post_init__(self, project_root: Path | None) -> None:
+        root, cache_root, shared_raw_root = resolve_store_roots(
+            self.root,
+            self.cache_root,
+            project_root=project_root,
+            shared_raw_root=self.shared_raw_root,
+        )
         object.__setattr__(self, "root", root)
         object.__setattr__(self, "cache_root", cache_root)
+        object.__setattr__(self, "shared_raw_root", shared_raw_root)
 
     @property
     def _root(self) -> Path:
@@ -65,6 +75,70 @@ class Store:
 
     def raw_path(self, *parts: str) -> Path:
         return self._root.joinpath("raw", *parts)
+
+    def raw_locations(self, *parts: str) -> tuple[Path, ...]:
+        """Return corresponding local and shared raw paths in lookup order."""
+        relative = Path(*parts)
+        if relative.anchor or ".." in relative.parts:
+            raise ValueError(f"Expected a path relative to the raw directory: {relative}")
+        local = self.raw_path(*parts)
+        if self.shared_raw_root is None:
+            return (local,)
+        return local, Path(self.shared_raw_root) / relative
+
+    def raw_input_path(self, *parts: str) -> Path:
+        """Return a local raw path, copying the file from the share on a local miss."""
+        local, *other = self.raw_locations(*parts)
+        if other and not local.is_file():
+            self._copy_shared_raw(other[0], local)
+        return local
+
+    def _copy_shared_raw(self, source: Path, target: Path) -> None:
+        try:
+            if not source.is_file():
+                return
+            stream = source.open("rb")
+        except OSError:
+            # The share can be disconnected while the local Store is in use.
+            return
+
+        with stream:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            temporary: Path | None = None
+            try:
+                with NamedTemporaryFile(dir=target.parent, suffix=TEMP_MARKER, delete=False) as out:
+                    temporary = Path(out.name)
+                    size = os.fstat(stream.fileno()).st_size
+                    copyfileobj(stream, out)
+                    if out.tell() != size:
+                        raise DownloadError(f"Shared raw file changed size during copy: {source}")
+                source_manifest = source.with_name(source.name + SHARD_SIDECAR_SUFFIX)
+                try:
+                    manifest = json.loads(source_manifest.read_text(encoding="utf-8"))
+                except FileNotFoundError:
+                    manifest = None
+                except ValueError as exc:
+                    raise DownloadError(f"Invalid shared raw manifest: {source_manifest}") from exc
+                else:
+                    if (
+                        not isinstance(manifest, dict)
+                        or manifest.get("path") != target.relative_to(self._root).as_posix()
+                        or manifest.get("checksum") != _sha256_file(temporary)
+                    ):
+                        raise DownloadError(
+                            f"Shared raw file does not match its manifest: {source}"
+                        )
+                if target.is_file():
+                    return
+                temporary.replace(target)
+                target_manifest = target.with_name(target.name + SHARD_SIDECAR_SUFFIX)
+                if manifest is None:
+                    target_manifest.unlink(missing_ok=True)
+                else:
+                    _write_json(target_manifest, manifest)
+            finally:
+                if temporary is not None:
+                    temporary.unlink(missing_ok=True)
 
     def normalized_path(self, *parts: str) -> Path:
         return self._root.joinpath("normalized", *parts)
@@ -100,11 +174,14 @@ class Store:
         data_version: str | None = None,
         download_url: str | None = None,
         acquired_at: str | None = None,
+        overwrite: bool = True,
     ) -> RawFileRecord:
         raw_file = _resolve_raw_file(self._root, path)
         if not raw_file.exists():
             raise FileNotFoundError(f"Raw file not found: {raw_file}")
         manifest_path = raw_file.with_name(f"{raw_file.name}.sopran.json")
+        if not overwrite and manifest_path.is_file():
+            return RawFileRecord(path=raw_file, manifest_path=manifest_path)
         manifest = {
             "path": raw_file.relative_to(self._root.resolve()).as_posix(),
             "filename": raw_file.name,

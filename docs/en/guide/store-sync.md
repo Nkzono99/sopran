@@ -36,6 +36,21 @@ sopran-store --data-root /path/to/sopran_data sync-list --raw spice > files.txt
 
 `--layer` and `--variant` narrow by layer and conditions. `--all` includes every dataset, including work in progress.
 
+## Sharing raw files
+
+Choose which raw files to share and copy them to the lab storage, preserving their paths under the Store's `raw/` directory.
+For KAGUYA PACE calibration tables, copy the files into `raw/kaguya/calibration/pace/` on the share.
+
+```bash
+mkdir -p /mnt/lab/sopran/raw/kaguya/calibration/pace
+rsync -av --delay-updates /path/to/sopran_data/raw/kaguya/calibration/pace/ \
+  /mnt/lab/sopran/raw/kaguya/calibration/pace/
+```
+
+Keep each file's `.sopran.json` manifest and detached labels alongside it. When a manifest is present,
+SOPRAN checks the checksum as it copies the file into the local Store.
+Manage access on the storage server. Users specify `shared_raw_root` in their [configuration](configuration.md#shared-laboratory-storage).
+
 ## Why it works
 
 The Store keeps the following rules, so it works as the same datasets even under a different root path.

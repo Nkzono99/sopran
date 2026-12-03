@@ -29,7 +29,7 @@ with spn.config.using(store="/path/to/other_data"):
 spn.config.reset()                        # clear the session settings
 ```
 
-`use` and `using` accept `store` (or `data_root` and `cache_root`), `project`, `artifact_root`, `download`,
+`use` and `using` accept `store` (or `data_root` and `cache_root`), `shared_raw_root`, `project`, `artifact_root`, `download`,
 `frame`, `cache`, and `backends`. They never modify config files.
 
 `spn.Store("/path")` only creates a Store object; it does not change the Store used by `spn.kaguya`.
@@ -100,6 +100,25 @@ stop = "2008-02-02T00:00:00"
 
 The `[cases.*]` format is described in [Time, Regions, And Cases](views-cases.md#case).
 
+## Shared laboratory storage
+
+Mount the shared storage as a filesystem and point SOPRAN at the shared Store's `raw/` directory.
+If the mount point varies across users, set the path in the user config file or an environment variable.
+
+```toml
+[store]
+data_root = "/path/to/my/sopran_data"
+shared_raw_root = "/mnt/lab/sopran/raw"
+```
+
+On Windows, a UNC path such as `shared_raw_root = '\\lab-nas\sopran\raw'` also works.
+From Python, use `spn.config.use(shared_raw_root=...)` or `spn.Store(..., shared_raw_root=...)`.
+
+SOPRAN looks for each source file in the local Store, then the shared directory, then the provider.
+Shared files are copied to the same relative path in the local Store. Once copied, files remain available when the share is down.
+Results and caches use the local Store settings.
+An administrator or user populates the share. See [Sharing raw files](store-sync.md#sharing-raw-files).
+
 ## Environment variables
 
 | Variable | Role |
@@ -107,6 +126,7 @@ The `[cases.*]` format is described in [Time, Regions, And Cases](views-cases.md
 | `SOPRAN_CONFIG` | Path of the user config file |
 | `SOPRAN_DATA_ROOT` | Store root |
 | `SOPRAN_CACHE_ROOT` | Cache root; defaults to `<Store root>/cache` |
+| `SOPRAN_SHARED_RAW_ROOT` | `raw/` directory of the shared Store |
 | `SOPRAN_ARTIFACT_ROOT` | Where `project.save()` writes |
 | `SOPRAN_DOWNLOAD_MODE` | Default download policy |
 | `SOPRAN_OFFLINE` | When `1`, `true`, `yes`, or `on`, the default download policy becomes `never` |
@@ -115,13 +135,13 @@ The `[cases.*]` format is described in [Time, Regions, And Cases](views-cases.md
 
 | Value | Behavior |
 |---|---|
-| `missing` (default) | Retrieve only source files missing from the Store |
-| `never` | No network access. Missing files raise or give empty results, depending on `missing=` |
-| `always` | Retrieve again even when files exist |
+| `missing` (default) | Retrieve files from the provider if absent from both the local Store and the share |
+| `never` | Use the local Store and configured share without contacting providers. Missing files raise or give empty results, depending on `missing=` |
+| `always` | Retrieve again from the provider |
 
 Set it on mission objects (`spn.Kaguya(download=...)`), on a `View`, or per call (`load(download=...)`).
 On machines without outbound network access, such as supercomputer compute nodes, set `SOPRAN_OFFLINE=1`.
-Environment variables outrank config files (`sopran.toml`, user config), so the machine stays offline even when a file says
+Environment variables outrank config files (`sopran.toml`, user config), so SOPRAN skips provider access even when a file says
 `download = "missing"`. Values set in code (arguments, `spn.config.use`) outrank environment variables.
 
 ## Precedence
@@ -132,6 +152,7 @@ Earlier entries win.
 |---|---|
 | Store root | argument (`Store(root)`, `store=`) > session > `SOPRAN_DATA_ROOT` > Project `[store]` > user `[store]` > `<Project root>/sopran_data` |
 | Cache root | `cache_root` and `SOPRAN_CACHE_ROOT` in the same order as above, otherwise `<Store root>/cache` |
+| Shared raw root | `shared_raw_root` and `SOPRAN_SHARED_RAW_ROOT` in the same order as above. Without a share, the local Store is used on its own |
 | Project root (short entry points, `spn.view`, `spn.Store()`) | session `project=` > first `sopran.toml` found upward > user `[project].root` > current directory |
 | Artifact root | argument > session > `SOPRAN_ARTIFACT_ROOT` > Project `[project]` > user `[project]` > Project root |
 | Download | argument (`load`, mission, `View`) > session > `SOPRAN_OFFLINE` > `SOPRAN_DOWNLOAD_MODE` > Case value > Project `[defaults]` > user `[defaults]` > `missing` |

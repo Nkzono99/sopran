@@ -120,6 +120,7 @@ class Kaguya:
             source = KaguyaFileSource(
                 local_root=local_root,
                 fallback_roots=tuple(Path(root) for root in fallback_roots),
+                store=self.store if data_root is None else None,
             )
         self.source = source
         self.esa1: PaceInstrument = PaceInstrument(self, "ESA1")
@@ -237,38 +238,9 @@ class KaguyaQuery:
         download: DownloadMode | None = None,
         overwrite: bool = False,
     ) -> list[Path]:
-        download = self.instrument.mission.download if download is None else download
-        _validate_download_mode(download)
-        paths: list[Path] = []
-        for remote_file in self.remote_files():
-            path = self.instrument.mission.source.local_path(remote_file)
-            if download == "never":
-                if path.exists():
-                    paths.append(path)
-                continue
-            if download == "missing":
-                try:
-                    path = self.instrument.mission.source.download(remote_file, overwrite=False)
-                except HTTPError as exc:
-                    if self.instrument.is_optional_missing_file(remote_file, exc):
-                        continue
-                    raise
-            elif download == "always":
-                try:
-                    path = self.instrument.mission.source.download(remote_file, overwrite=True)
-                except HTTPError as exc:
-                    if self.instrument.is_optional_missing_file(remote_file, exc):
-                        continue
-                    raise
-            _register_downloaded_raw_file(
-                self.instrument.mission.store,
-                self.instrument.mission.source,
-                path,
-                remote_file=remote_file,
-            )
-            if overwrite or path.exists():
-                paths.append(path)
-        return paths
+        return _resolve_kaguya_files(
+            self.instrument, self.remote_files(), download=download, overwrite=overwrite
+        )
 
 
 @dataclass(frozen=True)
@@ -1145,6 +1117,7 @@ class PaceInstrument(KaguyaInstrument):
         source = KaguyaFileSource(
             local_root=self.mission.store.raw_path("kaguya", "calibration", "pace"),
             remote_base_url=PACE_CALIBRATION_BASE_URL,
+            store=self.mission.store,
             fallback_roots=tuple(
                 root.parent if root.name.casefold() == "public" else root
                 for root in mission_fallback_roots
@@ -1152,20 +1125,19 @@ class PaceInstrument(KaguyaInstrument):
         )
         paths: list[Path] = []
         for remote_file in self.calibration_remote_files():
-            path = source.local_path(remote_file)
             if download == "never":
+                path = source.local_path(remote_file)
                 if path.exists():
                     paths.append(path)
                 continue
-            if download == "missing":
-                path = source.download(remote_file, overwrite=False)
-            elif download == "always":
-                path = source.download(remote_file, overwrite=True)
+            cached = download == "missing" and source.local_path(remote_file).exists()
+            path = source.download(remote_file, overwrite=download == "always")
             _register_downloaded_calibration_file(
                 self.mission.store,
                 source,
                 path,
                 remote_file=remote_file,
+                overwrite=not cached,
             )
             if path.exists():
                 paths.append(path)
@@ -1387,31 +1359,26 @@ def _resolve_kaguya_files(
     download = instrument.mission.download if download is None else download
     _validate_download_mode(download)
     paths: list[Path] = []
+    source = instrument.mission.source
     for remote_file in remote_files:
-        path = instrument.mission.source.local_path(remote_file)
         if download == "never":
+            path = source.local_path(remote_file)
             if path.exists():
                 paths.append(path)
             continue
-        if download == "missing":
-            try:
-                path = instrument.mission.source.download(remote_file, overwrite=False)
-            except HTTPError as exc:
-                if instrument.is_optional_missing_file(remote_file, exc):
-                    continue
-                raise
-        elif download == "always":
-            try:
-                path = instrument.mission.source.download(remote_file, overwrite=True)
-            except HTTPError as exc:
-                if instrument.is_optional_missing_file(remote_file, exc):
-                    continue
-                raise
+        cached = download == "missing" and source.local_path(remote_file).exists()
+        try:
+            path = source.download(remote_file, overwrite=download == "always")
+        except HTTPError as exc:
+            if instrument.is_optional_missing_file(remote_file, exc):
+                continue
+            raise
         _register_downloaded_raw_file(
             instrument.mission.store,
             instrument.mission.source,
             path,
             remote_file=remote_file,
+            overwrite=not cached,
         )
         if overwrite or path.exists():
             paths.append(path)
@@ -1433,6 +1400,7 @@ def _register_downloaded_raw_file(
     path: Path,
     *,
     remote_file: str,
+    overwrite: bool,
 ) -> None:
     remote_url = getattr(source, "remote_url", None)
     try:
@@ -1443,6 +1411,7 @@ def _register_downloaded_raw_file(
             provider_path=remote_file,
             data_version=_kaguya_data_version(remote_file),
             download_url=remote_url(remote_file) if callable(remote_url) else None,
+            overwrite=overwrite,
         )
     except ValueError:
         return
@@ -1454,6 +1423,7 @@ def _register_downloaded_calibration_file(
     path: Path,
     *,
     remote_file: str,
+    overwrite: bool,
 ) -> None:
     remote_url = getattr(source, "remote_url", None)
     try:
@@ -1463,6 +1433,7 @@ def _register_downloaded_calibration_file(
             provider="kyoto-u-kaguya-pace-calibration",
             provider_path=remote_file,
             download_url=remote_url(remote_file) if callable(remote_url) else None,
+            overwrite=overwrite,
         )
     except ValueError:
         return
@@ -1678,10 +1649,16 @@ plot_result = spn.stack(item).plot()
         _validate_missing_mode(missing)
         remote_files = self.remote_files_for_period(time, kind=kind)
         files = _resolve_kaguya_files(self, remote_files, download=download)
+        source = self.mission.source
+        always = (self.mission.download if download is None else download) == "always"
         missing_remote_files = [
             remote_file
             for remote_file in remote_files
-            if not self.mission.source.local_path(remote_file).exists()
+            if not (
+                source.local_path(remote_file, include_shared=False)
+                if always and isinstance(source, KaguyaFileSource)
+                else source.local_path(remote_file)
+            ).exists()
         ]
         missing_reason = (
             _missing_lrs_raw_files_message(
