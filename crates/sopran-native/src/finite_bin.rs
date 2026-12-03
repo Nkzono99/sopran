@@ -2,13 +2,18 @@
 //! Port of the validated angle-transport pilot; all search iterations stay in Rust.
 //!
 //! The parameter vector is `[log10 Rm, log10 rho, Delta U / 500 eV, log10 scale,
-//! sigma_deg, log10 concentration, ln beam centre eV]`. Concentration is used
-//! only by the beta-binomial count likelihood and the beam centre only when it
-//! is free; otherwise both stay fixed.
+//! sigma_deg, log10 concentration, ln beam centre eV, bottom exponent k]`.
+//! Concentration is used only by the beta-binomial count likelihood and the
+//! beam centre only when it is free; otherwise both stay fixed. The bottom
+//! level of a row at energy E is `min(1, rho * (E_ref / E)^k)` with the
+//! configured reference energy, so `k = 0` keeps a constant bottom.
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
-const NP: usize = 7;
+const NP: usize = 8;
+/// Parameters beyond the first seven consume random draws only while they are
+/// free, so fits that keep them fixed reproduce earlier seven-parameter runs.
+const LEGACY_NP: usize = 7;
 type Vector = [f64; NP];
 const BEAM_SHAPES: usize = 4;
 const AMPLITUDE_STEPS: usize = 12;
@@ -56,6 +61,8 @@ struct Config {
 struct Event {
     low: Vec<f64>,
     high: Vec<f64>,
+    /// ln(E_ref / E_mid) using the geometric centre of each energy bin.
+    log_bottom_energy_ratio: Vec<f64>,
     reference: Vec<Vec<f64>>,
     mask: Vec<Vec<bool>>,
     observed: Vec<Vec<f64>>,
@@ -139,57 +146,52 @@ fn golden(lo: f64, hi: f64, steps: usize, mut f: impl FnMut(f64) -> f64) -> (f64
     }
 }
 
+fn row_bottom(rho: f64, log_energy_ratio: f64, exponent: f64) -> f64 {
+    if exponent == 0. {
+        return rho;
+    }
+    (rho.ln() + exponent * log_energy_ratio).min(0.).exp()
+}
+
 impl Config {
-    fn barrier_unobserved(&self, event: &Event, x: Vector) -> bool {
+    fn boundary_diagnostics(&self, event: &Event, x: Vector) -> (bool, usize, bool) {
+        let rm = 10_f64.powf(x[0]);
+        let rho = 10_f64.powf(x[1]);
+        let du = x[2] * 500.;
         let mut all_zero = true;
         let mut all_one = true;
-        for row in 0..event.low.len() {
-            let probability = self.probability(
-                event.low[row],
-                event.high[row],
-                10_f64.powf(x[0]),
-                x[2] * 500.,
-            );
-            if x[4] == 0. {
-                for (target, chunk) in probability.chunks(self.subdivisions).enumerate() {
-                    if event.mask[row][target] {
-                        let mean = chunk.iter().sum::<f64>() / self.subdivisions as f64;
-                        all_zero &= mean < 1e-12;
-                        all_one &= mean > 1. - 1e-12;
-                    }
-                }
-            } else {
+        let mut rows = 0;
+        let mut no_contrast = true;
+        for (row, mask) in event.mask.iter().enumerate() {
+            if !mask.iter().any(|cell| *cell) {
+                continue;
+            }
+            let rho_row = row_bottom(rho, event.log_bottom_energy_ratio[row], x[7]);
+            no_contrast &= rho_row >= 0.99;
+            // Saturated rows carry no boundary information in the energy-dependent model.
+            if x[7] != 0. && rho_row == 1. {
+                continue;
+            }
+            let probability = self.probability(event.low[row], event.high[row], rm, du);
+            if x[4] != 0. {
                 all_zero &= probability.iter().all(|p| *p < 1e-12);
                 all_one &= probability.iter().all(|p| *p > 1. - 1e-12);
             }
-        }
-        all_zero || all_one
-    }
-
-    /// Rows whose fitted cells lie on both sides of the bin-mean reflection boundary.
-    fn boundary_rows(&self, event: &Event, x: Vector) -> usize {
-        let mut rows = 0;
-        for row in 0..event.low.len() {
-            if !event.mask[row].iter().any(|m| *m) {
-                continue;
-            }
-            let probability = self.probability(
-                event.low[row],
-                event.high[row],
-                10_f64.powf(x[0]),
-                x[2] * 500.,
-            );
             let (mut lost, mut reflected) = (false, false);
             for (target, chunk) in probability.chunks(self.subdivisions).enumerate() {
-                if event.mask[row][target] {
+                if mask[target] {
                     let mean = chunk.iter().sum::<f64>() / self.subdivisions as f64;
+                    if x[4] == 0. {
+                        all_zero &= mean < 1e-12;
+                        all_one &= mean > 1. - 1e-12;
+                    }
                     lost |= mean < 0.5;
                     reflected |= mean >= 0.5;
                 }
             }
             rows += usize::from(lost && reflected);
         }
-        rows
+        (all_zero || all_one, rows, no_contrast)
     }
 
     /// Projection of integrated input intensity into averaged detector bins.
@@ -388,7 +390,8 @@ impl Config {
             if !event.mask[row].iter().any(|m| *m) {
                 continue;
             }
-            if rho != 1. {
+            let rho_row = row_bottom(rho, event.log_bottom_energy_ratio[row], x[7]);
+            if rho_row != 1. {
                 self.probability_into(event.low[row], event.high[row], rm, du, &mut probability);
             }
             reflected.fill(0.);
@@ -397,7 +400,7 @@ impl Config {
             }
             for j in 0..n {
                 let ni = event.reference[row][j / self.subdivisions] * self.weights[j];
-                let reflection = scale * (rho + (1. - rho) * probability[j]) * ni;
+                let reflection = scale * (rho_row + (1. - rho_row) * probability[j]) * ni;
                 for target in 0..p {
                     reflected[target] += reflection * q[j * p + target];
                     if beam_active {
@@ -608,6 +611,7 @@ impl Config {
         };
         let mut without = x;
         without[1] = 0.;
+        without[7] = 0.;
         (
             self.row_profiled(event, &fixed(without), phi_bounds),
             self.row_profiled(event, &fixed(x), phi_bounds),
@@ -743,7 +747,13 @@ fn fit(
         let count = 35;
         let mut population: Vec<Vector> = (0..count)
             .map(|_| {
-                std::array::from_fn(|j| bounds[j][0] + rng.unit() * (bounds[j][1] - bounds[j][0]))
+                std::array::from_fn(|j| {
+                    if j < LEGACY_NP || bounds[j][0] < bounds[j][1] {
+                        bounds[j][0] + rng.unit() * (bounds[j][1] - bounds[j][0])
+                    } else {
+                        bounds[j][0]
+                    }
+                })
             })
             .collect();
         for (i, x) in starts.iter().take(count).enumerate() {
@@ -770,6 +780,9 @@ fn fit(
                 let force = free[rng.index(free.len())];
                 let mut trial = population[i];
                 for j in 0..NP {
+                    if j >= LEGACY_NP && bounds[j][0] >= bounds[j][1] {
+                        continue;
+                    }
                     if j == force || rng.unit() < 0.7 {
                         let value = population[champion][j]
                             + factor * (population[a][j] - population[b][j]);
@@ -817,8 +830,19 @@ pub struct FiniteBinProblem {
     config: Config,
     event: Event,
 }
-type EvaluationOutput = (f64, usize, f64, Vec<f64>, bool, usize);
-type FitOutput = (Vector, f64, usize, f64, Vec<f64>, bool, usize, bool, usize);
+type EvaluationOutput = (f64, usize, f64, Vec<f64>, bool, usize, bool);
+type FitOutput = (
+    Vector,
+    f64,
+    usize,
+    f64,
+    Vec<f64>,
+    bool,
+    usize,
+    bool,
+    usize,
+    bool,
+);
 
 fn validate_x(x: &Vector) -> PyResult<()> {
     if x.iter().any(|v| !v.is_finite())
@@ -827,6 +851,7 @@ fn validate_x(x: &Vector) -> PyResult<()> {
             !p.is_finite() || p <= 0.
         })
         || x[1] > 0.
+        || x[7] < 0.
         || !(0. ..=90.).contains(&x[4])
         || !(x[2] * 500.).is_finite()
     {
@@ -868,6 +893,7 @@ impl FiniteBinProblem {
         loss: &str,
         huber_delta: f64,
         scale_prior_inv_var: f64,
+        bottom_reference_ev: f64,
     ) -> PyResult<Self> {
         let n = weights.len();
         let p = pitch.len().saturating_sub(1);
@@ -935,6 +961,8 @@ impl FiniteBinProblem {
             || beam_amplitude_bounds[0] > beam_amplitude_bounds[1]
             || !scale_prior_inv_var.is_finite()
             || scale_prior_inv_var < 0.
+            || !bottom_reference_ev.is_finite()
+            || bottom_reference_ev <= 0.
         {
             return Err(PyValueError::new_err(
                 "invalid finite-bin angular response or observations",
@@ -976,6 +1004,12 @@ impl FiniteBinProblem {
             nodes.iter().copied().fold(f64::INFINITY, f64::min),
             nodes.iter().copied().fold(f64::NEG_INFINITY, f64::max),
         ];
+        let log_reference = bottom_reference_ev.ln();
+        let log_bottom_energy_ratio = low
+            .iter()
+            .zip(&high)
+            .map(|(lo, hi)| log_reference - (lo.ln() + hi.ln()) / 2.)
+            .collect();
         Ok(Self {
             config: Config {
                 pitch,
@@ -1000,6 +1034,7 @@ impl FiniteBinProblem {
             event: Event {
                 low,
                 high,
+                log_bottom_energy_ratio,
                 reference,
                 mask,
                 observed,
@@ -1020,13 +1055,15 @@ impl FiniteBinProblem {
                 "finite-bin prediction or objective overflow",
             ));
         }
+        let (barrier, rows, no_contrast) = self.config.boundary_diagnostics(&self.event, x);
         Ok((
             result.cost,
             result.template,
             result.amplitude,
             result.prediction,
-            self.config.barrier_unobserved(&self.event, x),
-            self.config.boundary_rows(&self.event, x),
+            barrier,
+            rows,
+            no_contrast,
         ))
     }
 
@@ -1066,6 +1103,7 @@ impl FiniteBinProblem {
                 "finite-bin prediction or objective overflow",
             ));
         }
+        let (barrier, rows, no_contrast) = self.config.boundary_diagnostics(&self.event, result.x);
         Ok((
             result.x,
             evaluation.cost,
@@ -1074,12 +1112,13 @@ impl FiniteBinProblem {
             evaluation.prediction.clone(),
             result.converged,
             result.evaluations,
-            self.config.barrier_unobserved(&self.event, result.x),
-            self.config.boundary_rows(&self.event, result.x),
+            barrier,
+            rows,
+            no_contrast,
         ))
     }
 
-    /// Row-level profiled objectives (rho = 1, fitted rho) at fixed beam.
+    /// Row-level profiled objectives (constant rho = 1, fitted bottom) at fixed beam.
     fn loss_cone_test(
         &self,
         py: Python<'_>,
@@ -1226,6 +1265,7 @@ mod tests {
         Event {
             low: vec![100.],
             high: vec![200.],
+            log_bottom_energy_ratio: vec![(300_f64 / 20_000_f64.sqrt()).ln()],
             reference: rows(1.),
             mask: vec![vec![true; 2]],
             observed: rows(0.),
@@ -1243,7 +1283,7 @@ mod tests {
         tied.angular_beams = vec![vec![1., 0.8, 0.2, 0.], vec![1., 0.9, 0.6, 0.2]];
         let mut e = event(5., 10.);
         e.observed = vec![vec![0.4, 0.1]];
-        let x = [0.3, -1., -140. / 500., 0., 0., 2., 140_f64.ln()];
+        let x = [0.3, -1., -140. / 500., 0., 0., 2., 140_f64.ln(), 0.];
         let mut free = response();
         free.angular_beams = tied.angular_beams.clone();
         free.beam_free = true;
@@ -1256,7 +1296,7 @@ mod tests {
         );
         assert_eq!(a.prediction, b.prediction);
         // A free centre keeps the beam available when Delta U >= 0.
-        let positive = [0.3, -1., 10. / 500., 0., 0., 2., 140_f64.ln()];
+        let positive = [0.3, -1., 10. / 500., 0., 0., 2., 140_f64.ln(), 0.];
         assert_eq!(
             tied.evaluate(&e, positive, false, f64::INFINITY).template,
             0
@@ -1300,8 +1340,8 @@ mod tests {
     #[test]
     fn bounded_search_recovers_interior_and_boundary() {
         for target in [
-            [0.3, -1.2, 0.4, 0., 12., 2., 4.],
-            [-3., 0., 2., 0., 0., 2., 3.],
+            [0.3, -1.2, 0.4, 0., 12., 2., 4., 1.5],
+            [-3., 0., 2., 0., 0., 2., 3., 0.],
         ] {
             let bounds = [
                 [-3., 3.],
@@ -1311,10 +1351,11 @@ mod tests {
                 [0., 90.],
                 [2., 2.],
                 [3., 5.],
+                [0., 3.],
             ];
             let mut score = |x: Vector| (0..NP).map(|j| (x[j] - target[j]).powi(2)).sum();
             let (cost, _, converged) =
-                local([1., -0.3, 0.1, 0., 20., 2., 3.5], &bounds, &mut score);
+                local([1., -0.3, 0.1, 0., 20., 2., 3.5, 0.5], &bounds, &mut score);
             assert!(converged && cost < 1e-9, "{cost}");
         }
     }

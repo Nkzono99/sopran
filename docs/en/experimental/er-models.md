@@ -23,7 +23,7 @@ The incident flux, integrated over solid angle, is multiplied by the reflectance
 and mapped back to observed ratios through ideal bin responses uniform in log energy and pitch angle.
 
 $$
-N_\mathrm{out} = D_\mathrm{out}\left\{ s\left[\rho + (1-\rho)P_0\right] N_\mathrm{in} + N_\mathrm{beam} \right\},
+N_\mathrm{out} = D_\mathrm{out}\left\{ s\left[\rho_E + (1-\rho_E)P_0\right] N_\mathrm{in} + N_\mathrm{beam} \right\},
 \qquad
 \sin^2\alpha_c = \frac{1 + \Delta U / E}{R_m}.
 $$
@@ -32,7 +32,8 @@ $$
 |---|---|---|
 | $R_m$ | `mirror_ratio` | Magnetic mirror ratio; $B_\mathrm{eff} = R_m B_\mathrm{sc}$ (`result.effective_field_nT`) |
 | $\Delta U$ | `delta_u_eV` | Potential difference, surface minus spacecraft (eV) |
-| $\rho$ | `bottom_ratio` | Relative level inside the loss cone; inside is $s\rho$, outside $s$ |
+| $\rho$ | `bottom_ratio` | Ratio of inside to outside reflectance at the reference energy $E_\mathrm{ref}$ |
+| $k$ | `bottom_exponent` | Exponent that controls how quickly inside reflectance rises toward low energies. The default $k=0$ keeps it constant |
 | $s$ | `scale` | Overall scale |
 | | `sigma_deg` | Diffusion strength of $D_\mathrm{out}$ |
 | $\phi$ | `concentration` | Beta-binomial concentration |
@@ -40,7 +41,14 @@ $$
 | $P_0$ | | Reflection indicator: 1 outside the boundary, 0 inside |
 
 Search ranges are set with `mirror_ratio_bounds`, `delta_u_bounds_eV`, `bottom_ratio_bounds`, `scale_bounds`,
-`sigma_bounds_deg`, and `concentration_bounds` in `FiniteBinFitSettings`.
+`sigma_bounds_deg`, `concentration_bounds`, and `bottom_exponent_bounds` (default `(0, 0)`, fixed) in `FiniteBinFitSettings`.
+
+For an energy bin with geometric mean energy $E_\mathrm{mid}$, the inside-to-outside reflectance ratio is
+$\rho_E=\min\{1,\,\rho\,(E_\mathrm{ref}/E_\mathrm{mid})^k\}$. Set the reference energy with
+`bottom_reference_eV` (default 300 eV). For example,
+`FiniteBinFitSettings(bottom_exponent_bounds=(0, 2), bottom_reference_eV=200)`
+fits $k$ between 0 and 2 and reports the ratio at 200 eV as `bottom_ratio`.
+A narrow energy range makes $\rho$ and $k$ hard to estimate independently.
 
 The **beam** is enabled by default and disabled with `beam_enabled=False`. There are four shapes combining log-energy widths 0.15 and 0.30
 with pitch widths 10° and 20°. The amplitude is chosen continuously within `beam_amplitude_bounds` (default 0.25–8)
@@ -118,15 +126,17 @@ Everything from the response to the optimization runs in Rust, with no Python ca
 
 | Flag | Condition |
 |---|---|
-| `no_contrast` | $\rho \ge 0.99$ |
+| `no_contrast` | $\rho_E \ge 0.99$ in every fitted energy row |
 | `barrier_unobserved` | All fitted cells lie on one side of the boundary |
 | `field_at_search_bound` | $R_m$ at its search bound |
 | `boundary_rows_insufficient` | Fewer energy rows with cells on both sides of the boundary than `min_boundary_rows` (default 3) |
 | `loss_cone_unsupported` | `loss_cone_delta_bic` ≤ 0 with a count loss |
 
-`loss_cone_delta_objective` is the objective difference between two models that allow free levels per energy row: no loss cone ($\rho = 1$)
+When $k>0$, the boundary diagnostics use rows with different inside and outside reflectance ($\rho_E<1$).
+
+`loss_cone_delta_objective` is the objective difference between two models that allow free levels per energy row: no loss cone (constant $\rho_E = 1$)
 and the fitted loss cone, with the same beam. A step only in energy is explained by both, so this difference measures whether pitch-angle structure is needed.
-`loss_cone_delta_bic` subtracts $k\ln N$, where $k$ is the number of free parameters among $R_m$, $\rho$, and $\Delta U$.
+`loss_cone_delta_bic` subtracts $\ln N$ for each free parameter among $R_m$, $\rho$, $\Delta U$, and $k$, where $N$ is the number of fitted cells.
 On real data a certain fraction of windows is `loss_cone_unsupported`, and the fraction is higher for solutions with $R_m \le 1$.
 
 ### Profile intervals

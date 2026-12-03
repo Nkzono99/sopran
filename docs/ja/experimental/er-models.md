@@ -23,7 +23,7 @@ profile = profile_mirror_ratio(observation, result)
 エネルギーの対数・ピッチ角について一様な理想的ビン応答で観測の比に戻します。
 
 $$
-N_\mathrm{out} = D_\mathrm{out}\left\{ s\left[\rho + (1-\rho)P_0\right] N_\mathrm{in} + N_\mathrm{beam} \right\},
+N_\mathrm{out} = D_\mathrm{out}\left\{ s\left[\rho_E + (1-\rho_E)P_0\right] N_\mathrm{in} + N_\mathrm{beam} \right\},
 \qquad
 \sin^2\alpha_c = \frac{1 + \Delta U / E}{R_m}.
 $$
@@ -32,7 +32,8 @@ $$
 |---|---|---|
 | $R_m$ | `mirror_ratio` | 磁気ミラー比。$B_\mathrm{eff} = R_m B_\mathrm{sc}$（`result.effective_field_nT`） |
 | $\Delta U$ | `delta_u_eV` | 月面と探査機の電位差（月面 − 探査機、eV） |
-| $\rho$ | `bottom_ratio` | ロスコーンの内側の相対レベル。内側は$s\rho$、外側は$s$ |
+| $\rho$ | `bottom_ratio` | 基準エネルギー$E_\mathrm{ref}$での内側と外側の反射率の比 |
+| $k$ | `bottom_exponent` | 内側の反射率が低エネルギー側で上がる度合いを表す指数。既定は$k=0$（一定） |
 | $s$ | `scale` | 全体の倍率 |
 | | `sigma_deg` | $D_\mathrm{out}$の拡散の大きさ |
 | $\phi$ | `concentration` | beta-binomialの集中度 |
@@ -40,7 +41,14 @@ $$
 | $P_0$ | | 境界の外側で1、内側で0になる反射の指示関数 |
 
 探索範囲は`FiniteBinFitSettings`の`mirror_ratio_bounds`、`delta_u_bounds_eV`、`bottom_ratio_bounds`、
-`scale_bounds`、`sigma_bounds_deg`、`concentration_bounds`で指定します。
+`scale_bounds`、`sigma_bounds_deg`、`concentration_bounds`、`bottom_exponent_bounds`（既定`(0, 0)`で固定）で指定します。
+
+各エネルギービンの両端の幾何平均を$E_\mathrm{mid}$とすると、内側と外側の反射率の比は
+$\rho_E=\min\{1,\,\rho\,(E_\mathrm{ref}/E_\mathrm{mid})^k\}$です。
+`bottom_reference_eV`（既定300 eV）で基準エネルギーを指定します。たとえば
+`FiniteBinFitSettings(bottom_exponent_bounds=(0, 2), bottom_reference_eV=200)`は、
+$k$を0〜2で探索し、200 eVでの比を`bottom_ratio`として返します。
+エネルギー範囲が狭いデータでは、$\rho$と$k$の組み合わせを識別しにくくなります。
 
 **ビーム**は既定で有効で、`beam_enabled=False`で無効にできます。形はエネルギーの対数幅0.15・0.30と
 ピッチ角幅10・20度を組み合わせた4つです。振幅は`beam_amplitude_bounds`（既定0.25〜8）の範囲で、
@@ -118,16 +126,18 @@ paired＋Huberが0.18〜0.6、total＋beta-binomialが0.15でした。
 
 | フラグ | 条件 |
 |---|---|
-| `no_contrast` | $\rho \ge 0.99$ |
+| `no_contrast` | 当てはめに使った全エネルギー行で$\rho_E \ge 0.99$ |
 | `barrier_unobserved` | 当てはめたセルがすべて境界の片側 |
 | `field_at_search_bound` | $R_m$が探索範囲の端 |
 | `boundary_rows_insufficient` | 境界の両側にセルを持つエネルギー行が`min_boundary_rows`（既定3）未満 |
 | `loss_cone_unsupported` | カウント損失で`loss_cone_delta_bic` ≤ 0 |
 
-`loss_cone_delta_objective`は、エネルギー行ごとに自由なレベルを許した2つのモデル、つまりロスコーン無し（$\rho = 1$）と
+$k>0$のときは、内側と外側で反射率が異なる行（$\rho_E<1$）を使って境界を判定します。
+
+`loss_cone_delta_objective`は、エネルギー行ごとに自由なレベルを許した2つのモデル、つまりロスコーン無し（$\rho_E = 1$で一定）と
 当てはめたロスコーンを、同じビームで比べた目的関数の差です。エネルギー方向だけの段差はどちらでも説明できるため、
-この差はピッチ角方向の構造が必要かを表します。`loss_cone_delta_bic`は、$R_m$・$\rho$・$\Delta U$のうち
-可変なものの数$k$について$k\ln N$を引いた値です。実データでも一定の割合の窓が`loss_cone_unsupported`になり、
+この差はピッチ角方向の構造が必要かを表します。`loss_cone_delta_bic`は、$R_m$・$\rho$・$\Delta U$・$k$のうち
+探索範囲に幅があるパラメーター1個につき$\ln N$（$N$は当てはめたセル数）を引いた値です。実データでも一定の割合の窓が`loss_cone_unsupported`になり、
 その割合は$R_m \le 1$の解で高くなります。
 
 ### プロファイル区間

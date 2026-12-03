@@ -403,3 +403,65 @@ def test_count_losses_need_counts_and_count_only_prior():
         FiniteBinFitSettings(loss="huber", scale_prior_sigma_dex=0.1)
     with pytest.raises(ValueError):
         FiniteBinFitSettings(concentration_bounds=(0, 10))
+
+
+def test_bottom_exponent_recovers_energy_dependent_filling_and_defaults_to_constant():
+    obs = observation()
+    base = huber(
+        beam_enabled=False,
+        mirror_ratio_bounds=(2, 2),
+        delta_u_bounds_eV=(-80, -80),
+        scale_bounds=(1, 1),
+        bottom_ratio_bounds=(0.05, 1),
+        bottom_reference_eV=240,
+        generations=40,
+        seeds=1,
+        pitch_subdivisions=4,
+    )
+    truth = FiniteBinParameters(2, 0.3, -80, bottom_exponent=1.5)
+    assert truth.vector()[-1] == 1.5 and FiniteBinParameters(2, 0.3, -80).vector()[-1] == 0
+    model = FiniteBinModel(obs, base)
+    constant = model.evaluate(replace(truth, bottom_exponent=0)).fitted_log_ratio_dex
+    varying = model.evaluate(truth).fitted_log_ratio_dex
+    edges = np.asarray(obs.energy_edges_eV)
+    energy = np.sqrt(edges[:-1] * edges[1:])
+    np.testing.assert_allclose(varying[:, 0], np.log10(0.3 * (240 / energy) ** 1.5))
+    assert np.all(varying[0] >= constant[0] - 1e-12) and np.any(varying[0] > constant[0] + 0.1)
+    fit_obs = replace(obs, observed_log_ratio_dex=varying)
+    free = replace(base, bottom_exponent_bounds=(0, 3))
+    result = fit_finite_bin_distribution(fit_obs, settings=free)
+    assert result.parameters.bottom_exponent == pytest.approx(1.5, abs=0.02)
+    assert result.parameters.bottom_ratio == pytest.approx(0.3, abs=0.01)
+    assert result.objective_sum < 1e-8
+    # With the exponent fixed at 0 the model cannot follow the rise and settles on one level.
+    fixed = fit_finite_bin_distribution(fit_obs, settings=base)
+    assert fixed.parameters.bottom_exponent == 0
+    assert fixed.objective_sum > result.objective_sum + 1e-3
+    with pytest.raises(ValueError):
+        FiniteBinFitSettings(bottom_exponent_bounds=(-1, 1))
+    with pytest.raises(ValueError):
+        FiniteBinFitSettings(bottom_reference_eV=0)
+    with pytest.raises(ValueError):
+        FiniteBinParameters(2, 0.3, -80, bottom_exponent=-0.5).vector()
+
+
+def test_boundary_diagnostics_use_only_unsaturated_fitted_rows():
+    obs = observation()
+    settings = huber(beam_enabled=False, bottom_reference_eV=200)
+    parameters = FiniteBinParameters(2, 1, 0, bottom_exponent=1)
+    result = FiniteBinModel(obs, settings).evaluate(parameters)
+    np.testing.assert_allclose(result.fitted_log_ratio_dex[0], 0, atol=1e-13)
+    assert result.fitted_log_ratio_dex[1, 0] == pytest.approx(np.log10(1 / np.sqrt(2)))
+    assert "no_contrast" not in result.field_flags
+    assert result.boundary_rows == 1
+
+    fit_valid = np.asarray(obs.fit_valid).copy()
+    fit_valid[1, :4] = False
+    outside = FiniteBinModel(replace(obs, fit_valid=fit_valid), settings).evaluate(parameters)
+    assert "no_contrast" not in outside.field_flags
+    assert "barrier_unobserved" in outside.field_flags
+    assert outside.boundary_rows == 0
+
+    fit_valid[1] = False
+    masked = FiniteBinModel(replace(obs, fit_valid=fit_valid), settings).evaluate(parameters)
+    assert "no_contrast" in masked.field_flags

@@ -212,7 +212,7 @@ class FiniteBinObservation:
 class FiniteBinFitSettings:
     """Bottom and scale vary by default; D_out is explicitly opt-in.
 
-    Equal bounds fix a parameter (including Rm for an Area-mean counterfactual).
+    Equal bounds fix a parameter.
     Huber is twice the conventional Huber loss, preserving the pilot objective.
     Count losses return twice the negative log likelihood relative to the
     saturated binomial (a deviance); ``beta_binomial`` (default) also fits the
@@ -220,10 +220,14 @@ class FiniteBinFitSettings:
     counts (``FiniteBinObservation.from_counts``); flux-only observations use
     ``loss="huber"`` or ``"squared"``.
     ``scale_prior_sigma_dex`` adds a Gaussian prior on log10(scale) around 0
-    (count losses only). ``beam_energy="delta_u"`` centres the beam at
+    (count losses only). ``bottom_exponent_bounds`` lets the bottom level rise
+    toward low energies as ``min(1, rho (E_ref / E)^k)`` at each bin's
+    geometric mean energy ``E`` (eV). ``bottom_reference_eV`` sets ``E_ref``.
+    The default ``(0, 0)`` keeps a constant bottom.
+    ``beam_energy="delta_u"`` centres the beam at
     -Delta U (active only for Delta U < 0); ``"free"`` fits the centre within
-    ``beam_energy_bounds_eV`` as a seventh parameter, whatever the sign of
-    Delta U. ``local_converged`` reports Nelder–Mead termination, not global
+    ``beam_energy_bounds_eV`` whatever the sign of Delta U.
+    ``local_converged`` reports Nelder–Mead termination, not global
     optimality.
     """
 
@@ -246,6 +250,8 @@ class FiniteBinFitSettings:
     generations: int = 180
     seeds: int = 2
     random_seed: int = 20261002
+    bottom_exponent_bounds: tuple[float, float] = (0.0, 0.0)
+    bottom_reference_eV: float = 300.0
 
     def __post_init__(self) -> None:
         if self.angular_transport not in {"none", "out"} or self.loss not in {
@@ -268,12 +274,20 @@ class FiniteBinFitSettings:
             "concentration_bounds",
             "beam_amplitude_bounds",
             "beam_energy_bounds_eV",
+            "bottom_exponent_bounds",
         ):
             bounds = getattr(self, name)
             if len(bounds) != 2 or not np.isfinite(bounds).all() or bounds[0] > bounds[1]:
                 raise ValueError(f"invalid {name}")
-            if name not in {"delta_u_bounds_eV", "sigma_bounds_deg"} and bounds[0] <= 0:
+            if (
+                name not in {"delta_u_bounds_eV", "sigma_bounds_deg", "bottom_exponent_bounds"}
+                and bounds[0] <= 0
+            ):
                 raise ValueError(f"{name} must be positive")
+        if self.bottom_exponent_bounds[0] < 0:
+            raise ValueError("bottom_exponent_bounds must be non-negative")
+        if not np.isfinite(self.bottom_reference_eV) or self.bottom_reference_eV <= 0:
+            raise ValueError("bottom_reference_eV must be finite and positive")
         if self.beam_energy not in {"delta_u", "free"}:
             raise ValueError("beam_energy must be delta_u/free")
         if self.scale_prior_sigma_dex is not None and (
@@ -302,7 +316,9 @@ class FiniteBinFitSettings:
 @dataclass(frozen=True)
 class FiniteBinParameters:
     """Physical parameters; ``concentration`` is used only by ``beta_binomial``
-    and ``beam_energy_eV`` only with ``beam_energy="free"``."""
+    and ``beam_energy_eV`` only with ``beam_energy="free"``. ``bottom_ratio``
+    is the bottom level at ``FiniteBinFitSettings.bottom_reference_eV`` and
+    ``bottom_exponent`` its rise toward low energies, ``min(1, rho (E_ref/E)^k)``."""
 
     mirror_ratio: float
     bottom_ratio: float
@@ -311,6 +327,7 @@ class FiniteBinParameters:
     sigma_deg: float = 0.0
     concentration: float = 100.0
     beam_energy_eV: float = DEFAULT_BEAM_ENERGY_EV
+    bottom_exponent: float = 0.0
 
     def vector(self) -> list[float]:
         values = (
@@ -321,6 +338,7 @@ class FiniteBinParameters:
             self.sigma_deg,
             self.concentration,
             self.beam_energy_eV,
+            self.bottom_exponent,
         )
         if (
             not np.isfinite(values).all()
@@ -330,6 +348,7 @@ class FiniteBinParameters:
             or not 0 <= self.sigma_deg <= 90
             or self.concentration <= 0
             or self.beam_energy_eV <= 0
+            or self.bottom_exponent < 0
         ):
             raise ValueError("invalid finite-bin physical parameters")
         return [
@@ -340,6 +359,7 @@ class FiniteBinParameters:
             self.sigma_deg,
             float(np.log10(self.concentration)),
             float(np.log(self.beam_energy_eV)),
+            float(self.bottom_exponent),
         ]
 
 
@@ -351,11 +371,13 @@ class FiniteBinFit:
     width 0.15/0.30 index) + (pitch width 10/20 deg index); ``beam_amplitude``
     is its continuous amplitude and ``beam_energy_eV`` its centre (-Delta U
     when tied, None without a beam). ``boundary_rows`` counts energy rows with
-    fitted cells on both sides of the bin-mean boundary.
+    fitted cells on both sides of the bin-mean boundary. For a nonzero bottom
+    exponent, rows with equal inside and outside reflectance are excluded.
     ``loss_cone_delta_objective`` compares free per-energy levels without
-    (rho = 1) and with the fitted loss cone at the fitted beam; positive values
-    favour the pitch boundary. ``loss_cone_delta_bic`` subtracts
-    ``k ln(cells)`` for the free Rm/rho/Delta U parameters (count losses only).
+    (constant rho = 1) and with the fitted loss cone at the fitted beam; positive values
+    favour the pitch boundary. ``loss_cone_delta_bic`` subtracts ``ln(cells)``
+    per free mirror ratio, bottom ratio, potential difference and bottom
+    exponent (count losses only).
     """
 
     parameters: FiniteBinParameters
@@ -489,6 +511,7 @@ class FiniteBinModel:
             settings.loss,
             settings.huber_delta_dex,
             0.0 if prior is None else prior**-2,
+            float(settings.bottom_reference_eV),
         )
 
     def kernel(self, sigma_deg: float) -> FloatArray:
@@ -507,8 +530,10 @@ class FiniteBinModel:
         x = parameters.vector()
         if self.settings.angular_transport == "none":
             x[4] = 0
-        cost, template, amplitude, prediction, barrier, rows = self._native.evaluate(x)
-        return self._result(x, cost, template, amplitude, prediction, False, 1, barrier, rows)
+        cost, template, amplitude, prediction, barrier, rows, no_contrast = self._native.evaluate(x)
+        return self._result(
+            x, cost, template, amplitude, prediction, False, 1, barrier, rows, no_contrast
+        )
 
     def _bounds(self) -> list[list[float]]:
         settings = self.settings
@@ -527,6 +552,7 @@ class FiniteBinModel:
             np.log(settings.beam_energy_bounds_eV).tolist()
             if settings.beam_energy == "free" and settings.beam_enabled
             else [np.log(DEFAULT_BEAM_ENERGY_EV)] * 2,
+            list(settings.bottom_exponent_bounds),
         ]
 
     def fit(self, *, starts: Sequence[FiniteBinParameters] = ()) -> FiniteBinFit:
@@ -537,7 +563,7 @@ class FiniteBinModel:
         """
         settings = self.settings
         initial = [p.vector() for p in (starts or DEFAULT_STARTS)]
-        x, cost, template, amplitude, prediction, converged, calls, barrier, rows = (
+        x, cost, template, amplitude, prediction, converged, calls, barrier, rows, no_contrast = (
             self._native.fit(
                 self._bounds(),
                 initial,
@@ -547,7 +573,7 @@ class FiniteBinModel:
             )
         )
         return self._result(
-            x, cost, template, amplitude, prediction, converged, calls, barrier, rows
+            x, cost, template, amplitude, prediction, converged, calls, barrier, rows, no_contrast
         )
 
     def _beam_energy(self, template: int, params: FiniteBinParameters) -> float | None:
@@ -568,9 +594,17 @@ class FiniteBinModel:
         calls: int,
         barrier: bool,
         boundary_rows: int,
+        no_contrast: bool,
     ) -> FiniteBinFit:
         params = FiniteBinParameters(
-            10 ** x[0], 10 ** x[1], x[2] * 500, 10 ** x[3], x[4], 10 ** x[5], float(np.exp(x[6]))
+            10 ** x[0],
+            10 ** x[1],
+            x[2] * 500,
+            10 ** x[3],
+            x[4],
+            10 ** x[5],
+            float(np.exp(x[6])),
+            float(x[7]),
         )
         observation, settings = self.observation, self.settings
         fitted: FloatArray = np.full(np.asarray(observation.incident_flux).shape, np.nan)
@@ -587,6 +621,7 @@ class FiniteBinModel:
                     "sigma_deg",
                     "concentration",
                     "beam_energy_eV",
+                    "bottom_exponent",
                 ),
                 self._bounds(),
                 strict=True,
@@ -603,13 +638,13 @@ class FiniteBinModel:
         delta = null - alternative
         free = sum(
             bounds_by_name[name][0] < bounds_by_name[name][1]
-            for name in ("mirror_ratio", "bottom_ratio", "delta_u_eV")
+            for name in ("mirror_ratio", "bottom_ratio", "delta_u_eV", "bottom_exponent")
         )
         delta_bic = delta - free * np.log(residual.size) if settings.loss in COUNT_LOSSES else None
         flags = tuple(
             name
             for name, active in (
-                ("no_contrast", params.bottom_ratio >= 0.99),
+                ("no_contrast", no_contrast),
                 ("barrier_unobserved", barrier),
                 ("field_at_search_bound", "mirror_ratio" in at_bounds),
                 ("boundary_rows_insufficient", boundary_rows < settings.min_boundary_rows),

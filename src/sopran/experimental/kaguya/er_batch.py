@@ -89,7 +89,8 @@ INPUT_LAYER = "features"
 FIT_DATASET = "experimental.kaguya.er.finite_bin_fits"
 FIT_LAYER = "models"
 INPUT_FORMAT = "er_paired_distribution_day_v1"
-FIT_FORMAT = "er_finite_bin_fit_day_v1"
+FIT_FORMAT = "er_finite_bin_fit_day_v2"
+_V1_FIT_FORMAT = "er_finite_bin_fit_day_v1"
 PROFILE_THRESHOLD = 3.841458820694124
 NO_PROFILE_FLAGS = frozenset({"no_contrast", "barrier_unobserved"})
 THREAD_VARIABLES = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS")
@@ -126,7 +127,7 @@ INPUT_SCHEMA: dict[str, Any] = {
 }
 
 # (name, polars dtype, units, description) of each fit row.
-FIT_COLUMNS: tuple[tuple[str, Any, str | None, str], ...] = (
+_V1_FIT_COLUMNS: tuple[tuple[str, Any, str | None, str], ...] = (
     ("sample_id", pl.String, None, "16 s window id"),
     ("day", pl.String, None, "UTC day"),
     ("time", pl.String, None, "window centre time"),
@@ -177,6 +178,18 @@ FIT_COLUMNS: tuple[tuple[str, Any, str | None, str], ...] = (
     ("candidate_rm_gt1", pl.Boolean, None, "candidate with Rm > 1"),
     ("fit_seconds", pl.Float64, "s", "fit wall time"),
     ("profile_seconds", pl.Float64, "s", "profile wall time"),
+)
+_V2_FIT_DESCRIPTIONS = {
+    "rho": "inside-to-outside reflectance at fit_settings.bottom_reference_eV",
+    "boundary_rows": "rows with fitted cells on both sides of the boundary "
+    "(excluding saturated rows when the bottom exponent is positive)",
+}
+FIT_COLUMNS = (
+    *(
+        (name, dtype, units, _V2_FIT_DESCRIPTIONS.get(name, description))
+        for name, dtype, units, description in _V1_FIT_COLUMNS
+    ),
+    ("bottom_exponent", pl.Float64, None, "energy exponent of inside-to-outside reflectance"),
 )
 FIT_SCHEMA: dict[str, Any] = {name: dtype for name, dtype, _, _ in FIT_COLUMNS}
 
@@ -825,6 +838,7 @@ def _fit_payload(payload: dict) -> dict:
         beff_nT=best.effective_field_nT,
         rm=p.mirror_ratio,
         rho=p.bottom_ratio,
+        bottom_exponent=p.bottom_exponent,
         delta_u_eV=p.delta_u_eV,
         scale=p.scale,
         sigma_deg=p.sigma_deg,
@@ -1111,9 +1125,10 @@ def finalize_run(store: Store, run_variant: str) -> Path:
                     status="pending",
                 )
             )
+    columns = _V1_FIT_COLUMNS if run["format"] == _V1_FIT_FORMAT else FIT_COLUMNS
     variables = tuple(
         VariableSchema(name, ("window",), units=units, description=text)
-        for name, _, units, text in FIT_COLUMNS
+        for name, _, units, text in columns
     )
     store.register_dataset(
         dataset_id=FIT_DATASET,
@@ -1133,7 +1148,7 @@ def finalize_run(store: Store, run_variant: str) -> Path:
             input=run["input"],
             run_json_sha256=sha256_file(root / "run.json"),
         ),
-        parameters=dict(format=FIT_FORMAT, profile_threshold=run["profile_threshold"]),
+        parameters=dict(format=run["format"], profile_threshold=run["profile_threshold"]),
     )
     return root
 
@@ -1172,6 +1187,8 @@ def scan_run(store: Store, run_variant: str) -> pl.DataFrame:
         and read_json(root / "days" / f"{e['day']}.json").get("path")
     ]
     if not paths:
+        if run["format"] == _V1_FIT_FORMAT:
+            return pl.DataFrame(schema={name: dtype for name, dtype, _, _ in _V1_FIT_COLUMNS})
         return fit_frame([])
     return pl.concat([pl.read_parquet(p) for p in paths])
 

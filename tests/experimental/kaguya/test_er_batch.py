@@ -138,6 +138,8 @@ def test_run_finalize_and_scan(tmp_path, catalog):
     assert counts == {"no_saved_distribution": 2, "fitted": 3}
     fitted = data.filter(pl.col("status") == "fitted")
     assert fitted["beff_nT"].is_not_null().all()
+    assert fitted["bottom_exponent"].to_list() == [0.0] * 3
+    assert data.filter(pl.col("status") != "fitted")["bottom_exponent"].null_count() == 2
     # The unconnected window skips the profile and cannot be a candidate.
     unconnected = fitted.filter(pl.col("connection") != "model_connected")
     assert unconnected["profile_status"].to_list() == ["skipped_geometry"]
@@ -145,6 +147,8 @@ def test_run_finalize_and_scan(tmp_path, catalog):
     er_batch.finalize_run(store, "test-run")
     record = store.dataset(er_batch.FIT_DATASET, layer="models", variant_id="test-run")
     assert record.verify_checksums()
+    assert record.manifest()["parameters"]["format"] == "er_finite_bin_fit_day_v2"
+    assert "bottom_exponent" in {variable["name"] for variable in record.schema()["variables"]}
     assert (
         store.scan_dataset(er_batch.FIT_DATASET, layer="models", variant_id="test-run")
         .collect()
@@ -154,6 +158,21 @@ def test_run_finalize_and_scan(tmp_path, catalog):
     status = er_batch.run_status(store, "test-run")
     assert status["completed_days"] == 3 and status["distributions_in_completed_days"] == 3
     assert er_batch.compare_runs(data, data)["candidate_agree"] == 3
+
+
+def test_finalize_legacy_run_keeps_legacy_schema(tmp_path, catalog):
+    store, root = _prepared(tmp_path, catalog)
+    run = json.loads((root / "run.json").read_text())
+    run["format"] = "er_finite_bin_fit_day_v1"
+    (root / "run.json").write_text(json.dumps(run))
+
+    data = er_batch.scan_run(store, "test-run")
+    assert data.is_empty()
+    assert "bottom_exponent" not in data.columns
+    er_batch.finalize_run(store, "test-run")
+    record = store.dataset(er_batch.FIT_DATASET, layer="models", variant_id="test-run")
+    assert record.manifest()["parameters"]["format"] == run["format"]
+    assert [variable["name"] for variable in record.schema()["variables"]] == data.columns
 
 
 def test_resume_keeps_saved_parts_and_stop_halts(tmp_path, catalog):
@@ -190,12 +209,15 @@ def test_min_fit_energy_drops_low_rows_and_records_beam_energy(tmp_path, catalog
     er_batch._init_worker(run, False)
     full = er_batch.fit_payload(source)
     run["config"]["min_fit_energy_eV"] = 100.0
-    run["config"]["fit_settings"] = dict(FAST, beam_enabled=True, beam_energy="free")
+    run["config"]["fit_settings"] = dict(
+        FAST, beam_enabled=True, beam_energy="free", bottom_exponent_bounds=(0.5, 0.5)
+    )
     er_batch._init_worker(run, False)
     high = er_batch.fit_payload(source)
     energy = np.asarray(source["energy_eV"])
     assert high["energy_rows"] == full["energy_rows"] - int((energy < 100).sum())
     assert high["status"] == "fitted"
+    assert high["bottom_exponent"] == 0.5
     assert (high["beam_template"] == 0) == (high["beam_energy_eV"] is None)
 
 
