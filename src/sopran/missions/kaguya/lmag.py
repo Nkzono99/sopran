@@ -9,10 +9,14 @@ from typing import Any, cast
 import numpy as np
 import pandas as pd
 
+from sopran.core.availability import Availability
 from sopran.core.data import SopranArray
+from sopran.core.errors import BackendError
 from sopran.core.time import TimeRange
 from sopran.missions.kaguya.schema import KAGUYA_LMAG_SCHEMA
 
+# Optional packages of these readers come with the kaguya extra.
+_KAGUYA_EXTRA_HINT = 'Install it with: pip install "sopran[kaguya]"'
 LMAG_PUBLIC_COLUMNS = [
     "date",
     "clock",
@@ -37,7 +41,8 @@ class KaguyaLmagData:
     files: tuple[Path, ...] = ()
     time: TimeRange | None = None
     instrument: str = "LMAG"
-    missing_reason: str | None = None
+    #: Days of ``time`` without data (not downloaded, not in the archive, no records, ...).
+    availability: Availability | None = None
 
     @property
     def magnetic_field(self) -> SopranArray:
@@ -57,7 +62,9 @@ class KaguyaLmagData:
         try:
             import xarray as xr
         except ImportError as exc:
-            raise RuntimeError("xarray is required for magnetic_field_magnitude") from exc
+            raise BackendError(
+                f"xarray is required for magnetic_field_magnitude. {_KAGUYA_EXTRA_HINT}"
+            ) from exc
         schema = KAGUYA_LMAG_SCHEMA.variable("magnetic_field_magnitude")
         dataset = self.to_xarray()
         values = np.linalg.norm(
@@ -80,6 +87,7 @@ class KaguyaLmagData:
             schema=schema,
             files=self.files,
             xr=array,
+            availability=self.availability,
         )
 
     def _magnetic_field(self, name: str, source: str) -> SopranArray:
@@ -103,6 +111,7 @@ class KaguyaLmagData:
             schema=schema,
             files=self.files,
             xr=array,
+            availability=self.availability,
         )
 
     @property
@@ -120,14 +129,14 @@ class KaguyaLmagData:
         try:
             import polars as pl
         except ImportError as exc:
-            raise RuntimeError("polars is required for to_polars()") from exc
+            raise BackendError(f"polars is required for to_polars(). {_KAGUYA_EXTRA_HINT}") from exc
         return pl.from_pandas(self.to_pandas())
 
     def to_xarray(self) -> Any:
         try:
             import xarray as xr
         except ImportError as exc:
-            raise RuntimeError("xarray is required for to_xarray()") from exc
+            raise BackendError(f"xarray is required for to_xarray(). {_KAGUYA_EXTRA_HINT}") from exc
 
         frame = self.frame
         components = np.asarray(["x", "y", "z"], dtype=object)
@@ -137,8 +146,8 @@ class KaguyaLmagData:
             "instrument": self.instrument,
             "source_files": [str(path) for path in self.files],
         }
-        if self.missing_reason is not None:
-            attrs["missing_reason"] = self.missing_reason
+        if self.availability is not None and not self.availability.complete:
+            attrs["availability"] = self.availability.summary()
         return xr.Dataset(
             data_vars={
                 "position_moon_me": (
@@ -171,7 +180,7 @@ def read_lmag_public(
     files: str | Path | Iterable[str | Path],
     *,
     time: TimeRange | None = None,
-    missing_reason: str | None = None,
+    availability: Availability | None = None,
 ) -> KaguyaLmagData:
     paths = _as_paths(files)
     frames = [_read_public_file(path) for path in paths]
@@ -181,7 +190,7 @@ def read_lmag_public(
         frame=frame,
         files=tuple(paths),
         time=time,
-        missing_reason=missing_reason,
+        availability=availability,
     )
 
 

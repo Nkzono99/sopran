@@ -9,6 +9,7 @@ use numpy::{IntoPyArray, PyReadonlyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
+use rayon::prelude::*;
 
 const RAD_TO_DEG: f64 = 180.0 / std::f64::consts::PI;
 /// ``sqrt(2 e / m_e)`` in km/s per sqrt(eV).
@@ -193,25 +194,34 @@ pub(crate) fn shift_look_velocity_batch<'py>(
     if !look_sign.is_finite() || look_sign == 0.0 {
         return Err(PyValueError::new_err("look_sign must be +1 or -1"));
     }
-    let mut pitch = Vec::with_capacity(rows * cols);
-    let mut shifted_energy = Vec::with_capacity(rows * cols);
-    let mut ok = Vec::with_capacity(rows * cols);
-    for row in 0..rows {
-        let b = [magnetic[[row, 0]], magnetic[[row, 1]], magnetic[[row, 2]]];
-        let v = [frame[[row, 0]], frame[[row, 1]], frame[[row, 2]]];
-        for col in 0..cols {
-            let result = shift_look_velocity(
-                energy[[row, col]],
-                theta[[row, col]],
-                phi[[row, col]],
-                b,
-                v,
-                look_sign,
-            );
-            pitch.push(result.pitch_deg);
-            shifted_energy.push(result.energy_ev);
-            ok.push(u8::from(result.ok));
-        }
+    let mut pitch = vec![f64::NAN; rows * cols];
+    let mut shifted_energy = vec![f64::NAN; rows * cols];
+    let mut ok = vec![0_u8; rows * cols];
+    if cols > 0 {
+        py.detach(|| {
+            pitch
+                .par_chunks_mut(cols)
+                .zip(shifted_energy.par_chunks_mut(cols))
+                .zip(ok.par_chunks_mut(cols))
+                .enumerate()
+                .for_each(|(row, ((pitch_row, energy_row), ok_row))| {
+                    let b = [magnetic[[row, 0]], magnetic[[row, 1]], magnetic[[row, 2]]];
+                    let v = [frame[[row, 0]], frame[[row, 1]], frame[[row, 2]]];
+                    for col in 0..cols {
+                        let result = shift_look_velocity(
+                            energy[[row, col]],
+                            theta[[row, col]],
+                            phi[[row, col]],
+                            b,
+                            v,
+                            look_sign,
+                        );
+                        pitch_row[col] = result.pitch_deg;
+                        energy_row[col] = result.energy_ev;
+                        ok_row[col] = u8::from(result.ok);
+                    }
+                });
+        });
     }
     let output = PyDict::new(py);
     let to_matrix = |values: Vec<f64>| {

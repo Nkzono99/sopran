@@ -4,7 +4,7 @@ SOPRANをインストールすると、次のコマンドが使えます。ど�
 
 | コマンド | モジュール | 用途 |
 |---|---|---|
-| `sopran-store` | `sopran.core.sync` | Storeの同期・検証・索引の作り直し |
+| `sopran-store` | `sopran.store_cli` | Storeの同期・検証・索引の作り直し・元ファイルの配置の移行 |
 | `sopran-env-check` | `sopran.env_check` | ソースからビルドするための環境と、外部のデータ配布元への接続の確認 |
 | `sopran-schema-docs` | `sopran.schema_docs` | スキーマのリファレンスの生成 |
 | — | `sopran.experimental.kaguya.er_batch` | ERの全期間バッチ（[ER全期間バッチ](../experimental/er-batch.md)） |
@@ -12,7 +12,7 @@ SOPRANをインストールすると、次のコマンドが使えます。ど�
 ## sopran-store
 
 ```text
-sopran-store [--data-root DATA_ROOT] {sync-list,verify,rebuild,excludes} ...
+sopran-store [--data-root DATA_ROOT] {sync-list,verify,rebuild,excludes,migrate-raw,revert-raw} ...
 ```
 
 `--data-root`を省くと、[設定](../guide/configuration.md)に従うStoreを使います。
@@ -23,6 +23,12 @@ sopran-store [--data-root DATA_ROOT] {sync-list,verify,rebuild,excludes} ...
 | `verify` | シャードをカタログと付属JSONに照らして確かめる | `--dataset`、`--layer`、`--variant`、`--all` |
 | `rebuild` | 付属JSONからカタログと索引を作り直す。付属JSONの無い古いデータセットには作る | `--layer` |
 | `excludes` | 同期しないファイルのパターンを書く（`rsync --exclude-from`用） | |
+| `migrate-raw` | 元ファイルを`raw/<mission>/<provider>/<provider_path>`へ移す計画をJSONで書く。`--apply`で実行し、データセットのマニフェストの参照も書き換える | `--apply`、`--raw-root PATH`（Storeでなく共有元の`raw`ディレクトリを移す）、`--journal PATH` |
+| `revert-raw` | `migrate-raw --apply`の記録から元に戻す | 記録のパス |
+
+`migrate-raw`は実行中のジョブが同じStoreを読んでいないときに使ってください。まず`--apply`なしで計画を確かめ、
+`conflicts`と`unmanaged`に挙がったファイルは手で確かめます。共有元（`shared_raw_root`）も同じ配置にそろえるため、
+`--raw-root`で移します。
 
 手順の例は[Storeを別マシンへ運ぶ](../guide/store-sync.md)にあります。
 

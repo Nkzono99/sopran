@@ -56,14 +56,14 @@ plan.to_metadata()      # check conventions and inputs before reading
 | `lro.lola.dem_118m` (`lro.lola.dem`) | LRO LOLA global DEM, 256 pixels/deg (118 m at the equator) | About 8 GB |
 | `lro.lola.sldem2015_59m` (`kaguya.tc.dem`) | SLDEM2015, merged LOLA and KAGUYA Terrain Camera, 512 pixels/deg, 60°S–60°N | About 22 GB |
 
-Both download directly from USGS into the Store's `raw/moon/dem/`.
+Both download directly from USGS into the Store's `raw/moon/usgs-astrogeology/mosaic/`.
 
 ```python
 path = moon.dem.download(source="lro.lola.dem_118m")      # into the default Store
 dem = moon.dem.load(path=path, source="lro.lola.dem_118m", region=region)
 ```
 
-Without `path=`, `load()` reads the file in the Store's `raw/moon/dem/`. When it is missing, the same download policy as other data applies
+Without `path=`, `load()` reads the file in the Store's `raw/moon/usgs-astrogeology/mosaic/`. When it is missing, the same download policy as other data applies
 ([Configuration](../../guide/configuration.md#download-policy), default `missing`), so the file is retrieved first.
 DEMs are 8–22 GB; to avoid retrieval, pass `download="never"` or set the session or View policy to `never`.
 Missing files then raise `DatasetNotFoundError`.
@@ -74,11 +74,13 @@ Regions crossing 0/360 cannot be split into windows yet, so the whole file is re
 
 ## Surface magnetic field (SVM)
 
+The Tsunakawa and Ravat products do not identify the ME or PA realization, so their maps carry the frame `Moon body-fixed`. The LOLA DEM carries `MOON_ME` from its product label.
+
 The Tsunakawa SVM (`LunarSVM_000_02_v02.dat`, ver. 2) gives the three surface components of the lunar magnetic anomalies
 derived from low-altitude Kaguya and Lunar Prospector magnetometer data
 ([Tsunakawa et al. 2015](https://doi.org/10.1002/2014JE004785); ver. 2 in [Tsunakawa et al. 2023](https://doi.org/10.20637/00049167)).
 `moon.svm.download()` fetches the file that the LMAG team distributes on Google Drive as a supplement of the 2023 paper and
-places it in the Store's `raw/moon/svm/` only when it matches the registered SHA-256. With the default download policy
+places it in the Store's `raw/moon/kaguya-lmag-tsunakawa/globalSVM_v02_2022/` only when it matches the registered SHA-256. With the default download policy
 (`missing`), `load()` fetches it when the file is absent.
 
 ```python
@@ -118,11 +120,11 @@ polar radius 1736.0 km), and `component=` selects the component.
 
 The University of Kentucky repository that distributes it ([DOI 10.13023/9wpe-tt68](https://doi.org/10.13023/9wpe-tt68), CC0)
 stops scripted downloads with a browser check, so SOPRAN cannot retrieve it. Download the main file
-`Ravatetal_JGR2020_LunarL1MagneticModelFields_LPgrad.dat` (about 88 MB) in a web browser and place it in the Store's `raw/moon/svm/`
+`Ravatetal_JGR2020_LunarL1MagneticModelFields_LPgrad.dat` (about 88 MB) in a web browser and place it in the Store's `raw/moon/uknowledge-uky/ees_data/2/`
 or pass it as `path=`. Loading builds the grid from about 6.5 million rows and takes a few seconds.
 
 ```python
-br = moon.svm_ravat2020.load(component="br")    # read from the Store's raw/moon/svm/
+br = moon.svm_ravat2020.load(component="br")    # read from the Store's raw/moon/uknowledge-uky/ees_data/2/
 br.sample(lat=8.0, lon=302.0)                   # near Reiner Gamma
 ```
 

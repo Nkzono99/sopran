@@ -24,6 +24,8 @@ SOPRANはPDS PPIノードのLevel 1Bデータ（ボリュームLP_1201〜LP_1204
 | SSE（selenocentric solar ecliptic） | X軸は月から太陽の向き、Z軸は黄道面の北向きの法線に平行 |
 | SEL（selenographic） | Z軸は月の自転軸、X軸は経度0度の方向。デカルト座標 |
 
+配布元はSELを月面固定座標系としています。ME系・PA系の別は明記されていないため、他の座標系への変換にはSSEの`position`を使います。
+
 ERの値は、配布ファイルの列名は`EFLUX`ですが、単位は`CM**-2 * S**-1 * SR**-1 * eV**-1`の微分数フラックスです。
 SOPRANは単位のとおり数フラックスとして扱い、名前を`electron_flux`にしています。
 
@@ -66,7 +68,7 @@ ERのエネルギーは記録ごとの座標`energy`（`time, energy_bin`、eV�
 
 元ファイルは`https://pds-ppi.igpp.ucla.edu/volume/<ボリューム>/DATA/<MAG|ER_LO_TS|ER_3DIST|ER_HI_TS>/<YY_MMMON>/`の
 `MAyymmdd.TAB`・`ELyymmdd.TAB`・`3Dyymmdd.TAB`・`EHyymmdd.TAB`です。ボリュームは日付から決まります。
-取得したファイルはStoreの`raw/lunar_prospector/pds3/`の下に同じ構成で置き、取得元とチェックサムを記録します。
+取得したファイルはStoreの`raw/lunar_prospector/pds-ppi/`の下に同じ構成で置き、取得元とチェックサムを記録します。
 
 | データ | 1日の大きさ |
 |---|---|

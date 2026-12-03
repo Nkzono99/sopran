@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sys
 import types
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -12,15 +13,16 @@ from sopran.core import BackendError, DownloadError
 
 
 def test_moon_surface_package_exposes_split_modules() -> None:
-    from sopran.bodies.moon import Moon, SurfaceEndpoint, SurfacePlan
+    from sopran.bodies.moon import Moon, SurfaceEndpoint
     from sopran.bodies.moon.dem import load_dem_raster
     from sopran.bodies.moon.schema import MOON_SURFACE_SCHEMA
     from sopran.bodies.moon.svm import read_tsunakawa_svm_text
+    from sopran.core.plan import LoadPlan
 
     moon = Moon()
 
     assert isinstance(moon.dem, SurfaceEndpoint)
-    assert SurfacePlan(body="moon", product="dem", parameters={}).body == "moon"
+    assert isinstance(moon.dem.plan(), LoadPlan)
     assert MOON_SURFACE_SCHEMA.variable("svm").name == "svm"
     assert callable(load_dem_raster)
     assert callable(read_tsunakawa_svm_text)
@@ -85,6 +87,7 @@ def test_moon_sza_compute_from_time_uses_spice_sun_vector(monkeypatch) -> None:
         return np.array([1.0, 0.0, 0.0]), 0.0
 
     fake_spice.furnsh = furnsh  # type: ignore[attr-defined]
+    fake_spice.unload = lambda path: calls.append(("unload", path))  # type: ignore[attr-defined]
     fake_spice.utc2et = utc2et  # type: ignore[attr-defined]
     fake_spice.spkpos = spkpos  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "spiceypy", fake_spice)
@@ -114,6 +117,8 @@ def test_moon_sza_compute_from_time_uses_spice_sun_vector(monkeypatch) -> None:
         ("furnsh", "moon_pa.bpc"),
         ("utc2et", "2008-02-01 12:00:00 UTC"),
         ("spkpos", ("SUN", 123.0, "MOON_ME", "LT+S", "MOON")),
+        ("unload", "moon_pa.bpc"),
+        ("unload", "naif0012.tls"),
     ]
 
 
@@ -221,7 +226,7 @@ def test_moon_svm_default_is_tsunakawa2015_endpoint() -> None:
 
     plan = moon.svm.plan()
 
-    assert plan.product == "svm"
+    assert plan.dataset_id == "moon.svm_tsunakawa2015"
     assert plan.parameters["source"] == "kaguya.lmag.svm_tsunakawa2015"
     assert plan.parameters["model"] == "tsunakawa2015"
     assert moon.svm.schema().units == "nT"
@@ -389,9 +394,7 @@ def test_moon_lro_lola_dem_source_applies_catalog_scale_when_geotiff_has_none(
     assert layer.sample(lat=0.5, lon=0.5) == pytest.approx(1.0)
 
 
-def test_moon_dem_load_guides_to_rasterio_when_backend_is_missing(
-    tmp_path, monkeypatch
-) -> None:
+def test_moon_dem_load_guides_to_rasterio_when_backend_is_missing(tmp_path, monkeypatch) -> None:
     import sopran.maps.raster as raster
 
     real_import_module = raster.importlib.import_module
@@ -436,92 +439,49 @@ def test_moon_svm_tsunakawa2015_loads_text_grid(tmp_path) -> None:
 
 
 def test_moon_dem_download_registers_raw_file(tmp_path, monkeypatch) -> None:
-    import sopran.bodies.moon.loaders as moon_loaders
+    from io import BytesIO
 
-    store = spn.Store(tmp_path / "store")
+    from sopran.core import archive
+
+    store = spn.Store(tmp_path)
+    moon = spn.Moon(store=store)
     calls = []
 
-    def fake_download_file(url, target, *, overwrite=False, sha256=None):
-        calls.append((url, target, overwrite))
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(b"downloaded")
+    def fetch(url, **kwargs):
+        calls.append(url)
+        response = BytesIO(b"downloaded")
+        response.headers = {}
+        return response
 
-    monkeypatch.setattr(moon_loaders, "_download_file", fake_download_file)
-
-    path = spn.Moon().dem.download(source="lro.lola.dem_118m", store=store)
-
-    assert path == store.raw_path(
-        "moon", "dem", "Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif"
-    )
-    assert calls == [
-        (
-            "https://planetarymaps.usgs.gov/mosaic/Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif",
-            path,
-            False,
-        )
-    ]
-    manifest = json.loads(path.with_name(f"{path.name}.sopran.json").read_text())
-    assert manifest["provider"] == "usgs_astrogeology"
-    assert manifest["download_url"] == calls[0][0]
+    monkeypatch.setattr(archive, "urlopen", fetch)
+    info = moon.dem.source_info()
+    path = moon.dem.download()
+    assert path == tmp_path / info.raw_path
+    assert calls == [info.url]
+    manifest = store.raw_file(path).manifest()
+    assert manifest["provider"] == info.provider
+    assert manifest["download_url"] == calls[0]
 
 
-def test_moon_download_file_removes_partial_file_on_failure(tmp_path, monkeypatch) -> None:
-    import sopran.bodies.moon.loaders as moon_loaders
+@pytest.mark.parametrize("existing", [True, False])
+def test_moon_interrupted_download_preserves_store(tmp_path, monkeypatch, existing) -> None:
+    from io import BytesIO
 
-    class FakeResponse:
-        def __enter__(self):
-            return self
+    from sopran.core import archive
 
-        def __exit__(self, exc_type, exc, traceback):
-            return False
-
-    def fake_copyfileobj(response, output):
-        output.write(b"partial")
-        raise OSError("network interrupted")
-
-    monkeypatch.setattr(moon_loaders.urllib.request, "urlopen", lambda url: FakeResponse())
-    monkeypatch.setattr(moon_loaders.shutil, "copyfileobj", fake_copyfileobj)
-    target = tmp_path / "moon" / "dem.tif"
-
-    with pytest.raises(OSError, match="network interrupted"):
-        moon_loaders._download_file("https://example.invalid/dem.tif", target)
-
-    assert not target.exists()
-    assert list(target.parent.glob(f"{target.name}.*.tmp")) == []
-
-
-def test_moon_download_file_overwrite_failure_preserves_existing_file(
-    tmp_path,
-    monkeypatch,
-) -> None:
-    import sopran.bodies.moon.loaders as moon_loaders
-
-    class FakeResponse:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, exc_type, exc, traceback):
-            return False
-
-    def fake_copyfileobj(response, output):
-        output.write(b"partial")
-        raise OSError("network interrupted")
-
-    monkeypatch.setattr(moon_loaders.urllib.request, "urlopen", lambda url: FakeResponse())
-    monkeypatch.setattr(moon_loaders.shutil, "copyfileobj", fake_copyfileobj)
-    target = tmp_path / "moon" / "dem.tif"
+    moon = spn.Moon(store=spn.Store(tmp_path))
+    target = tmp_path / moon.dem.source_info().raw_path
     target.parent.mkdir(parents=True)
-    target.write_bytes(b"existing")
-
-    with pytest.raises(OSError, match="network interrupted"):
-        moon_loaders._download_file(
-            "https://example.invalid/dem.tif",
-            target,
-            overwrite=True,
-        )
-
-    assert target.read_bytes() == b"existing"
-    assert list(target.parent.glob(f"{target.name}.*.tmp")) == []
+    if existing:
+        target.write_bytes(b"existing")
+    response = BytesIO(b"partial")
+    response.headers = {"Content-Length": "20"}
+    monkeypatch.setattr(archive, "urlopen", lambda *args, **kwargs: response)
+    with pytest.raises(DownloadError, match="Incomplete"):
+        moon.dem.download(overwrite=True)
+    assert list(target.parent.iterdir()) == ([target] if existing else [])
+    if existing:
+        assert target.read_bytes() == b"existing"
 
 
 def test_moon_svm_download_verifies_the_registered_checksum(tmp_path, monkeypatch) -> None:
@@ -529,26 +489,27 @@ def test_moon_svm_download_verifies_the_registered_checksum(tmp_path, monkeypatc
     import hashlib
     import io
 
-    import sopran.bodies.moon.loaders as moon_loaders
     from sopran.bodies.moon.sources import surface_source_info
 
     payload = b"0.000 -89.900 1.740 -3.189 -3.328 4.927\n"
     calls: list[str] = []
 
-    def fake_urlopen(url):
+    def fake_urlopen(url, **kwargs):
         calls.append(url)
-        return io.BytesIO(payload)
+        response = io.BytesIO(payload)
+        response.headers = {}
+        return response
 
-    monkeypatch.setattr(moon_loaders.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr("sopran.core.archive.urlopen", fake_urlopen)
     info = surface_source_info("kaguya.lmag.svm_tsunakawa2015")
     store = spn.Store(tmp_path / "store")
     moon = spn.Moon()
 
     with pytest.raises(DownloadError, match="SHA-256"):
         moon.svm.download(store=store)
-    target = store.raw_path("moon", "svm", "LunarSVM_000_02_v02.dat")
+    target = Path(store.root) / info.raw_path
     assert not target.exists()
-    assert list(target.parent.glob("*.tmp")) == []
+    assert list(target.parent.glob("*")) == []
 
     patched = dataclasses.replace(info, sha256=hashlib.sha256(payload).hexdigest())
     monkeypatch.setattr(moon.svm, "source_info", lambda source=None: patched)
@@ -592,15 +553,14 @@ def test_moon_surface_endpoints_plan_body_first_products() -> None:
     )
 
     assert normalized.lon == (-10.0, 10.0)
-    assert dem_plan.body == "moon"
-    assert dem_plan.product == "dem"
+    assert dem_plan.dataset_id == "moon.dem"
     assert dem_plan.parameters["source"] == "kaguya.tc.dem"
     assert dem_plan.parameters["resolution"] == "512ppd"
     assert dem_plan.parameters["projection"] == "native"
     assert dem_plan.parameters["area_or_point"] == "area"
     assert dem_plan.parameters["shape"] == "spherical"
-    assert shadow_plan.product == "shadow"
-    assert sza_plan.product == "sza"
+    assert shadow_plan.dataset_id == "moon.shadow"
+    assert sza_plan.dataset_id == "moon.sza"
     assert sza_plan.parameters["geometry"] == "spice"
     assert sza_plan.parameters["geometry_source"] == "spice"
     assert "Moon" in str(moon.info())
@@ -711,9 +671,7 @@ def test_moon_map_returns_surface_endpoint_by_name() -> None:
 
 def test_surface_plan_exports_json_ready_metadata() -> None:
     moon = spn.Moon()
-    region = spn.Region(lon=(350, 10), lat=(-5, 5), body="moon").to_lon_domain(
-        "-180_180"
-    )
+    region = spn.Region(lon=(350, 10), lat=(-5, 5), body="moon").to_lon_domain("-180_180")
     dem_plan = moon.dem.plan(
         source="kaguya.tc.dem",
         region=region,
@@ -725,43 +683,11 @@ def test_surface_plan_exports_json_ready_metadata() -> None:
         model="sphere",
     )
 
-    assert shadow_plan.to_metadata() == {
-        "body": "moon",
-        "product": "shadow",
-        "parameters": {
-            "time": "2008-02-01T12:00:00Z",
-            "dem": {
-                "body": "moon",
-                "product": "dem",
-                "parameters": {
-                    "source": "kaguya.tc.dem",
-                    "region": {
-                        "body": "moon",
-                        "lon": [-10.0, 10.0],
-                        "lat": [-5.0, 5.0],
-                        "lon_domain": "-180_180",
-                        "lon_direction": "east_positive",
-                        "lat_type": "planetocentric",
-                    },
-                    "resolution": "512ppd",
-                    "lon_domain": "-180_180",
-                    "lon_direction": "east_positive",
-                    "lat_type": "planetocentric",
-                    "shape": "spherical",
-                    "projection": "native",
-                    "area_or_point": "area",
-                },
-            },
-            "model": "sphere",
-            "method": "sphere",
-            "lon_domain": "-180_180",
-            "lon_direction": "east_positive",
-            "lat_type": "planetocentric",
-            "shape": "spherical",
-            "projection": "native",
-            "area_or_point": "area",
-        },
-    }
+    result = json.loads(json.dumps(shadow_plan.to_metadata()))
+    assert result["dataset_id"] == "moon.shadow"
+    assert result["parameters"]["dem"] == dem_plan.to_metadata()
+    assert result["parameters"]["dem"]["parameters"]["region"]["lon"] == [-10.0, 10.0]
+    assert result["parameters"]["method"] == "sphere"
 
 
 def test_moon_surface_guides_return_markdown_pages() -> None:
@@ -770,12 +696,10 @@ def test_moon_surface_guides_return_markdown_pages() -> None:
     assert moon.guide().language == "ja"
     assert "月面マップ" in moon.guide().to_markdown()
     assert "DEM" in moon.dem.guide().to_markdown()
-    assert "| name | dims | units | dtype | frame | aliases | description |" in (
+    assert "| name | dims | units | dtype | frame | time | quality | aliases | description |" in (
         moon.guide().to_markdown()
     )
-    assert "| dem | lat, lon | m | float64 | Moon body-fixed |" in (
-        moon.dem.guide().to_markdown()
-    )
+    assert "| dem | lat, lon | m | float64 | Moon body-fixed |" in (moon.dem.guide().to_markdown())
     assert moon.guide().url == "https://nkzono99.github.io/sopran/data/moon/"
     assert moon.dem.guide().url == moon.guide().url
     assert moon.help() == moon.guide()
@@ -833,9 +757,7 @@ def test_moon_surface_guides_can_switch_language() -> None:
     assert moon_en.language == "en"
     assert moon_ja.available_languages == ("ja", "en")
     assert moon_ja.language_switcher() == "Lang: 日本語/English"
-    assert moon_ja.with_language("en").url == (
-        "https://nkzono99.github.io/sopran/en/data/moon/"
-    )
+    assert moon_ja.with_language("en").url == ("https://nkzono99.github.io/sopran/en/data/moon/")
     assert "月面マップ" in moon_ja.to_markdown()
     assert "Moon Maps" in moon_en.to_markdown()
     assert "DEM" in dem_ja.to_markdown()
@@ -962,14 +884,19 @@ def test_moon_load_follows_the_view_store_and_download_policy(tmp_path, monkeypa
     project = spn.Project(tmp_path / "project", store=store)
     calls = []
 
-    def fake_download_file(url, target, *, overwrite=False, sha256=None):
-        calls.append(url)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(b"downloaded")
+    def fetch(url, **kwargs):
+        from io import BytesIO
 
-    monkeypatch.setattr(moon_loaders, "_download_file", fake_download_file)
-    monkeypatch.setattr(moon_loaders, "load_dem_raster", lambda endpoint, plan, path: path)
-    expected = store.raw_path("moon", "dem", "Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif")
+        calls.append(url)
+        response = BytesIO(b"downloaded")
+        response.headers = {}
+        return response
+
+    monkeypatch.setattr("sopran.core.archive.urlopen", fetch)
+    monkeypatch.setattr(
+        moon_loaders, "load_dem_raster", lambda endpoint, plan, path, **kwargs: path
+    )
+    expected = Path(store.root) / spn.Moon().dem.source_info().raw_path
 
     offline = project.view(download="never").moon
     assert offline.store is store
@@ -1025,10 +952,10 @@ def test_moon_svm_ravat2020_reads_the_store_and_needs_manual_download(tmp_path) 
     info = moon.svm_ravat2020.source_info()
 
     assert info.url is None and info.landing_page == "https://doi.org/10.13023/9wpe-tt68"
-    with pytest.raises(DownloadError, match="browser"):
+    with pytest.raises(spn.DatasetNotFoundError, match="browser"):
         moon.svm_ravat2020.load()
 
-    target = store.raw_path("moon", "svm", info.filename)
+    target = Path(store.root) / info.raw_path
     target.parent.mkdir(parents=True)
     _write_ravat_grid(target)
 

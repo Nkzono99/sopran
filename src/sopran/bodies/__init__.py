@@ -1,3 +1,3 @@
-from sopran.bodies.moon import Moon, SurfaceEndpoint, SurfacePlan
+from sopran.bodies.moon import Moon, SurfaceEndpoint
 
-__all__ = ["Moon", "SurfaceEndpoint", "SurfacePlan"]
+__all__ = ["Moon", "SurfaceEndpoint"]

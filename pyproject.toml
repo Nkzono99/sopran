@@ -40,7 +40,7 @@ dependencies = [
 [project.scripts]
 sopran-env-check = "sopran.env_check:main"
 sopran-schema-docs = "sopran.schema_docs:main"
-sopran-store = "sopran.core.sync:main"
+sopran-store = "sopran.store_cli:main"
 
 [project.optional-dependencies]
 # Each extra lists only packages that SOPRAN imports on that path.

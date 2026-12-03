@@ -18,6 +18,11 @@ kg.esa1.energy_flux      # 物理量（エンドポイント）
 ```
 
 変数を表す末端のオブジェクトを、このドキュメントでは**エンドポイント**と呼びます。
+データ源のエンドポイントは`endpoints()`で一覧できます。キーは属性のパスで、`spn.load()`のIDにもそのまま使えます。
+
+```python
+list(spn.kaguya.endpoints())     # ['esa1.counts', 'esa1.energy_flux', ..., 'lmag.magnetic_field', ...]
+```
 
 ## 読む前に確かめる
 
@@ -33,6 +38,22 @@ ep.plan(time)   # 読み込みに必要な元ファイルの一覧
 ep.guide()      # 機器の詳しい説明（Markdown）。英語版は guide(language="en")
 ep.example()    # その場で試せるコード例
 ```
+
+`plan()`は読み込みに使うファイルを、手元にあるかどうかと一緒に返します（`LoadPlan`）。配布元へは問い合わせません。
+
+```python
+plan = ep.plan(time)
+plan.status_counts()    # {'local': 1, 'remote': 1}
+plan.files              # PlannedFile: 配布元でのパス、URL、Storeでの置き場所、状態
+```
+
+| 状態 | 意味 |
+|---|---|
+| `local` | 手元のStoreにある |
+| `shared` | 共有元（`shared_raw_root`）にだけあり、読み込み時に手元へコピーする |
+| `remote` | 配布元から取得する（`download="never"`なら取得せず、欠測の理由に残る） |
+| `unavailable` | 観測期間の外などで、ファイルが無い |
+| `manual` | 手動での入手が必要 |
 
 `info()`の出力は次のようになります。
 
@@ -95,7 +116,7 @@ esa1.pace            # デコード直後のヘッダーと記録の配列（フ
 counts = spn.load("kaguya.esa1.counts", time)   # spn.kaguya.esa1.counts.load(time) と同じ
 ```
 
-IDの先頭には登録済みのデータ源（`kaguya`、`artemis`、`omni`、`moon`）を書きます。
+IDの先頭には登録済みのデータ源（`kaguya`、`artemis`、`omni`、`moon`など）を書き、続きは`endpoints()`のキーです。
 
 ## 次に読む
 

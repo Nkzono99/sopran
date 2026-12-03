@@ -13,10 +13,10 @@ from sopran.core.archive import ArchiveFiles
 from sopran.core.config import DownloadMode, resolve_download_mode
 from sopran.core.errors import DatasetNotFoundError, DecodeError
 from sopran.core.pages import GuidePage, InfoPage, public_doc_urls
+from sopran.core.plan import LoadPlan
 from sopran.core.store import Store
 from sopran.maps import RasterLayer, Region
 
-from .models import SurfacePlan
 from .schema import MOON_SURFACE_SCHEMA
 
 if TYPE_CHECKING:
@@ -77,7 +77,7 @@ class DivinerTemperature:
             ),
         )
 
-    def plan(self, *, local_time_hours: float, region: Region | None = None) -> SurfacePlan:
+    def plan(self, *, local_time_hours: float = 12, region: Region | None = None) -> LoadPlan:
         if not isfinite(local_time_hours) or not 0 <= local_time_hours < 24:
             raise ValueError("local_time_hours must be in [0, 24)")
         region = region or (self.body.view.region if self.body.view else None)
@@ -98,9 +98,11 @@ class DivinerTemperature:
                 selection = alternate
         bounds = floor(local_time_hours * 4) / 4
         files = tuple(_filename(int(band)) for band in np.unique(np.floor(lat / 10) * 10))
-        return SurfacePlan(
-            body="moon",
-            product=_SCHEMA.name,
+        archive = ArchiveFiles(self.body.store, "moon", "pds-diviner", _BASE_URL)
+        return LoadPlan(
+            dataset_id=f"moon.{_SCHEMA.name}",
+            files=tuple(archive.planned(name) for name in files),
+            download=self.body.download,
             parameters=dict(
                 source=_SOURCE,
                 region=region,
@@ -113,7 +115,7 @@ class DivinerTemperature:
     def load(
         self,
         *,
-        local_time_hours: float,
+        local_time_hours: float = 12,
         region: Region | None = None,
         store: Store | None = None,
         download: DownloadMode | None = None,

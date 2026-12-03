@@ -30,10 +30,10 @@ Dimensions and units of every variable are listed in [Schemas](../../reference/s
 ## Retrieving and placing source files
 
 With `download="missing"` (default), source files missing from the Store are retrieved from the DARTS public archive
-and placed under `raw/kaguya/pds3/` with the provider's directory structure.
+and placed under `raw/kaguya/darts-pds3/` with the provider's directory structure.
 
 ```text
-raw/kaguya/pds3/
+raw/kaguya/darts-pds3/
   sln-l-pace-3-pbf1-v3.0/YYYYMMDD/data/IPACE_PBF1_YYMMDD_<ESA1|ESA2|IMA|IEA>_V003.dat.gz
   sln-l-lmag-3-mag-ts-v1.0/nominal/YYYYMMDD/data/MAG_TSYYYYMMDD.dat
   sln-l-lrs-5-npw-spectrum-v1.0/YYYYMMDD/data/LRS_NPW_V010_YYYYMMDD.cdf
@@ -45,7 +45,7 @@ To use an archive you already have, place it under this directory with the same 
 
 ```python
 kg.esa1.counts.plan(time)                         # source files needed
-kg.esa1.select("2008-01-01").remote_files()       # paths at the provider
+kg.esa1.provider_paths(spn.day("2008-01-01"))       # paths at the provider
 ```
 
 PACE calibration tables come from the same distribution as SPEDAS, and SPICE kernels from NAIF and DARTS.
@@ -55,6 +55,8 @@ See [PACE](pace.md) and [Coordinate Frames](../../guide/frames.md).
 
 KAGUYA endpoints take `download`, `missing` (default `"empty"`), and, for derived products, `cache`.
 Their meanings are in the [data overview](../index.md#common-arguments).
+When source files are missing, `missing="error"` raises `DatasetNotFoundError`. A failed retrieval from the archive raises `DownloadError`.
+Files being downloaded are written as Store temporary files (names containing `.sopran-tmp`); once complete, their URL and sha256 are recorded in the Store raw-file registry.
 
 ## Checking data availability
 
@@ -63,5 +65,8 @@ Before analyzing long periods, `coverage()` shows daily or monthly sample counts
 ```python
 daily = kg.esa1.counts.coverage(spn.month("2008-02"), freq="day")
 ```
+
+The summary is saved to the Store and reused separately for each `freq`, source product and its version, and, for calibrated variables (`energy_flux`, `energy`), the calibration table content.
+Periods where more source files are available locally than when the summary was saved are summarized again.
 
 The columns are explained in [Storing Data](../../guide/store.md#summarize-data-availability).

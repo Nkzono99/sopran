@@ -9,7 +9,10 @@ import numpy as np
 from sopran.core.archive import ArchiveFiles
 from sopran.core.config import DownloadMode, resolve_download_mode
 from sopran.core.errors import DatasetNotFoundError, DecodeError
+from sopran.core.pages import ProductDocumentation
 from sopran.core.pds4 import Pds4TableSource
+from sopran.core.plan import LoadPlan
+from sopran.core.schema import InstrumentSchema, VariableSchema
 from sopran.maps.raster import RasterLayer
 
 if TYPE_CHECKING:
@@ -25,13 +28,32 @@ _GRS_UNITS = {
 }
 
 
-class LpAbundanceMap:
+class LpAbundanceMap(ProductDocumentation):
+    title = "Lunar Prospector GRS abundance map"
+    description = "Element and oxide abundances in lunar surface cells."
+    docs_path = "data/moon/"
+    example_code = 'raster = spn.moon.lp_abundance.load("Th")'
+
+    def schema(self) -> InstrumentSchema:
+        return InstrumentSchema("moon", "lp_abundance", tuple(
+            VariableSchema(key, ("lat", "lon"), unit) for key, unit in _GRS_UNITS.items()))
+
+    def plan(self, element: str = "Th", *, resolution_deg: Literal[2, 5, 20] = 2) -> LoadPlan:
+        if element not in _GRS_UNITS or resolution_deg not in (2, 5, 20):
+            raise ValueError("Invalid element or resolution for LP GRS")
+        archive = ArchiveFiles(self.body.store, "moon", "pds-geosciences", _BASE)
+        tables = Pds4TableSource(archive, _GRS, self.body.download)
+        return LoadPlan("moon.lp_abundance",
+                        files=tables.planned(f"lpgrs_high1_elem_abundance_{resolution_deg}deg.xml"),
+                        parameters={"element": element, "resolution_deg": resolution_deg},
+                        download=self.body.download)
+
     def __init__(self, body: Moon) -> None:
         self.body = body
 
     def load(
         self,
-        element: str,
+        element: str = "Th",
         *,
         resolution_deg: Literal[2, 5, 20] = 2,
         download: DownloadMode | None = None,
@@ -74,7 +96,22 @@ class LpAbundanceMap:
         )
 
 
-class LpNeutronMap:
+class LpNeutronMap(ProductDocumentation):
+    title = "Lunar Prospector NS map"
+    description = "Lunar neutron counting rates on a half-degree grid."
+    docs_path = "data/moon/"
+    example_code = 'raster = spn.moon.lp_neutrons.load("epithermal")'
+
+    def schema(self) -> VariableSchema:
+        return VariableSchema("neutron_rate", ("lat", "lon"), "counts/(32 s)")
+
+    def plan(self, band: str = "epithermal") -> LoadPlan:
+        if band not in _NEUTRON:
+            raise ValueError(f"Choose a neutron band in {tuple(_NEUTRON)}")
+        archive = ArchiveFiles(self.body.store, "moon", "pds-geosciences", _BASE)
+        return LoadPlan("moon.lp_neutrons", files=(archive.planned(f"{_NS}{_NEUTRON[band]}.dat"),),
+                        parameters={"band": band}, download=self.body.download)
+
     def __init__(self, body: Moon) -> None:
         self.body = body
 

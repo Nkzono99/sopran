@@ -1,9 +1,20 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from math import isfinite
+from typing import Any, Literal, cast
 
 from sopran.core.errors import SchemaError
+
+TimeReference = Literal["instant", "interval_start", "interval_center", "interval_end"]
+TIME_REFERENCES: tuple[TimeReference, ...] = (
+    "instant",
+    "interval_start",
+    "interval_center",
+    "interval_end",
+)
+#: Coordinate holding per-sample integration intervals in seconds, when they vary.
+INTEGRATION_COORD = "integration_time"
 
 
 @dataclass(frozen=True)
@@ -19,6 +30,26 @@ class VariableSchema:
     log_scale: bool = False
     #: Coordinates drawn on a logarithmic axis by default, such as ``("energy",)``.
     log_dims: tuple[str, ...] = ()
+    #: Time scale of the ``time`` coordinate, such as ``"UTC"``.
+    time_scale: str | None = None
+    #: Where each time stamp lies in its sampling interval.
+    time_reference: TimeReference | None = None
+    #: Nominal integration (sampling) interval in seconds. Products whose interval
+    #: varies per sample carry it in the ``integration_time`` coordinate instead.
+    integration_seconds: float | None = None
+    #: Coordinate holding the provider's quality flags, such as ``"data_quality"``.
+    quality: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.time_reference is not None and self.time_reference not in TIME_REFERENCES:
+            raise ValueError(
+                f"time_reference must be one of {', '.join(TIME_REFERENCES)}; "
+                f"got {self.time_reference!r}"
+            )
+        if self.integration_seconds is not None and (
+            not isfinite(self.integration_seconds) or self.integration_seconds <= 0
+        ):
+            raise ValueError("integration_seconds must be positive and finite")
 
     def __call__(self) -> VariableSchema:
         return self
@@ -42,7 +73,37 @@ class VariableSchema:
             metadata["log_scale"] = True
         if self.log_dims:
             metadata["log_dims"] = list(self.log_dims)
+        for key in ("time_scale", "time_reference", "integration_seconds", "quality"):
+            value = getattr(self, key)
+            if value is not None:
+                metadata[key] = value
         return metadata
+
+    def time_label(self) -> str:
+        """Short description of the time coordinate, such as ``UTC, interval_start, 60 s``."""
+
+        parts: list[str] = []
+        if self.time_scale is not None:
+            parts.append(self.time_scale)
+        if self.time_reference is not None:
+            parts.append(self.time_reference)
+        if self.integration_seconds is not None:
+            parts.append(f"{self.integration_seconds:g} s")
+        return ", ".join(parts)
+
+
+def time_reference_offsets(
+    reference: TimeReference | None, integration_seconds: float
+) -> tuple[float, float]:
+    """Start and stop of a sample's interval relative to its time stamp, in seconds."""
+
+    selected = cast(TimeReference, reference or "instant")
+    if selected == "interval_start":
+        return 0.0, integration_seconds
+    if selected == "interval_end":
+        return -integration_seconds, 0.0
+    half = integration_seconds / 2.0
+    return -half, half
 
 
 @dataclass(frozen=True)
@@ -71,8 +132,8 @@ class InstrumentSchema:
         rows = [
             f"# {self.mission} / {self.instrument} schema",
             "",
-            "| name | dims | units | dtype | frame | aliases | description |",
-            "| --- | --- | --- | --- | --- | --- | --- |",
+            "| name | dims | units | dtype | frame | time | quality | aliases | description |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
         rows.extend(
             " | ".join(
@@ -82,6 +143,8 @@ class InstrumentSchema:
                     _markdown_cell(variable.units),
                     _markdown_cell(variable.dtype),
                     _markdown_cell(variable.frame),
+                    _markdown_cell(variable.time_label()),
+                    _markdown_cell(variable.quality),
                     _markdown_cell(", ".join(variable.aliases)),
                     _markdown_cell(variable.description) + " |",
                 )
@@ -112,10 +175,10 @@ def validate_schema(
             + ", ".join(missing)
             + f". Available variables: {', '.join(sorted(names)) or '(none)'}"
         )
+    _validate_xarray_dims(data, selected)
     _validate_dtypes(data, selected)
     _validate_units(data, selected)
     _validate_frames(data, selected)
-    _validate_xarray_dims(data, selected)
     return data
 
 
@@ -247,6 +310,11 @@ def _validate_frames(data: Any, variables: tuple[VariableSchema, ...]) -> None:
             continue
         actual = _frame_for_name(data, name)
         if actual is None:
+            if _carries_attrs(data):
+                raise SchemaError(
+                    f"Schema validation failed; {variable.name} has no frame attribute, "
+                    f"expected {variable.frame}"
+                )
             continue
         if _normalize_frame(actual) != _normalize_frame(variable.frame):
             raise SchemaError(
@@ -276,6 +344,11 @@ def _validate_units(data: Any, variables: tuple[VariableSchema, ...]) -> None:
             continue
         actual = _unit_for_name(data, name)
         if actual is None:
+            if _carries_attrs(data):
+                raise SchemaError(
+                    f"Schema validation failed; {variable.name} has no units attribute, "
+                    f"expected {variable.units}"
+                )
             continue
         if _normalize_unit(actual) != _normalize_unit(variable.units):
             raise SchemaError(
@@ -294,6 +367,14 @@ def _unit_for_name(data: Any, name: str) -> str | None:
         value = attrs.get("units")
         return str(value) if value is not None else None
     return None
+
+
+def _carries_attrs(data: Any) -> bool:
+    """xarray objects carry units and frames as attributes; tables do not."""
+
+    if hasattr(data, "data_vars") and hasattr(data, "coords"):
+        return True
+    return hasattr(data, "dims") and hasattr(data, "attrs") and not hasattr(data, "columns")
 
 
 def _normalize_unit(unit: str) -> str:

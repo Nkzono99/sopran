@@ -8,11 +8,11 @@ from typing import Any
 import sopran as spn
 from sopran.core.data import SopranArray
 from sopran.missions.artemis.mission import ArtemisVariableEndpoint
-from sopran.missions.kaguya.mission import (
-    GeometryArrayEndpoint,
+from sopran.missions.kaguya.endpoint import (
+    VariableEndpoint as KaguyaVariableEndpoint,
 )
 from sopran.missions.kaguya.mission import (
-    VariableEndpoint as KaguyaVariableEndpoint,
+    GeometryArrayEndpoint,
 )
 
 
@@ -52,8 +52,9 @@ def test_primary_mission_tree_attributes_have_source_annotations() -> None:
     )
 
     assert "self.esa1: PaceInstrument" in kaguya_source
-    assert "self.energy_flux: VariableEndpoint" in kaguya_source
-    assert "self.counts: VariableEndpoint" in kaguya_source
+    pace = (root / "missions" / "kaguya" / "pace_endpoints.py").read_text(encoding="utf-8")
+    assert "self.energy_flux: PaceVariableEndpoint" in pace
+    assert "self.counts: PaceVariableEndpoint" in pace
     assert "self.sza: GeometryArrayEndpoint" in kaguya_source
     assert "self.p1: ArtemisProbe" in artemis_source
     assert "self.ion_energy_flux: ArtemisVariableEndpoint" in artemis_source

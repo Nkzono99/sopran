@@ -30,6 +30,8 @@ spn.stack(kg.lmag.bmag.load(time).line(), altitude.line()).plot()
 
 Orbit geometry and field-line connection are saved to the Store by default (`cache="use"`), so later loads only read them back.
 Results loaded with `missing="empty"` or `"warn"` while source files were missing are not saved.
+The cache variant is built from the arguments that change the result (radius, field-line direction, Sun direction and SPICE kernel content) and the LMAG version.
+Results read back from the Store list the same LMAG files for the period in `files` as a computed result.
 
 ## Solar zenith angle
 

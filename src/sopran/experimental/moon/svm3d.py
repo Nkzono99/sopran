@@ -552,7 +552,7 @@ def _vector_rows(values: Any, name: str) -> np.ndarray:
 
 def _native_module() -> Any:
     failures: list[BaseException] = []
-    for name in ("sopran._native", "sopran_native"):
+    for name in ("sopran._native",):
         try:
             module = importlib.import_module(name)
         except (ImportError, ModuleNotFoundError) as exc:

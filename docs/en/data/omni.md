@@ -43,6 +43,16 @@ From a `View`, use `view.omni.pressure.plot()`. For an independent Store and dow
 | `imf_sample_count`, `plasma_sample_count` | 1 | Number of samples behind each hourly average |
 
 Common variables have endpoints such as `spn.omni.pressure`; every scalar variable is available through `spn.omni.variable(name)`.
+Endpoints answer `plan()`, `load()`, `info()`, `guide()`, `example()` and `schema()`; `spn.omni.endpoints()` lists them.
+
+Times mark the start of each hourly average (UTC). The schema declares `time_reference="interval_start"` and
+`integration_seconds=3600`, so `sopran.match(..., method="containing")` pairs an observation time with the hour that contains it.
+
+```python
+pressure = spn.omni.pressure.load(time)
+result = spn.match(observation, pressure, method="containing")
+result.reasons     # matched / missing_value / no_sample / not_downloaded, ...
+```
 
 ## Matching observation times
 
@@ -62,16 +72,31 @@ Times without a time zone are UTC, and `NaT` input is rejected.
 `load(start, stop)` selects hour labels in the half-open interval `[start, stop)`. Starting at 00:30 excludes the 00:00 label;
 use `at()` for the upstream conditions at 00:30. Missing values are detected with the official per-variable fill values, and missing hours are never filled in.
 
-## Retrieval
+## Retrieval and missing reasons
 
 | `download` | Behavior |
 |---|---|
 | `missing` (default) | Retrieve only years not yet present |
-| `never` | No network access; raises `FileNotFoundError` when files are missing |
+| `never` | No network access; years absent from the Store count as missing |
 | `always` | Retrieve again; also used to update the current year |
 
+`plan()` lists, without network access, the yearly files a load reads and their state in the Store (`local`, `shared`, `remote`, `unavailable`).
+`load()` keeps the years without a file in the result's `availability` (`data.missing`) with a reason:
+`not_downloaded` (absent from the Store with `download="never"`), `not_in_archive` (the provider has no file), `outside_coverage` (before 1963)
+or `no_records` (the file has no records in the interval). The default `missing="empty"` returns an empty result,
+`"warn"` warns and `"error"` raises `DatasetNotFoundError`, as for the other missions.
+
+```python
+print(spn.omni.pressure.plan(time))
+data = spn.omni.load(time, download="never", missing="warn")
+data.missing
+```
+
 Downloads use a timeout and a temporary file, and the content and year are verified before the file is replaced. On failure the previous file stays.
-Newly retrieved files have their checksum recorded in the Store registry. They live at `raw/omni/omni2_YYYY.dat`.
+Newly retrieved files have their checksum recorded in the Store registry. They live at
+`raw/omni/nasa-spdf/low_res_omni/omni2_YYYY.dat`, mirroring the provider's tree below `https://spdf.gsfc.nasa.gov/pub/data/omni/`.
+Files that earlier versions stored at `raw/omni/omni2_YYYY.dat` or `raw/omni/<directory>/YYYY/` move to the new location with
+`sopran-store migrate-raw --apply` ([Store](../guide/store.md)).
 
 ## 1-minute and 5-minute (HRO, HRO2) data and the velocity vector
 
@@ -79,7 +104,7 @@ SOPRAN reads the 1-minute and 5-minute values, time-shifted to the bow-shock nos
 They include the solar-wind velocity vector `velocity` (GSE, km/s), absent from the hourly files, and the `bsn_x` and
 `timeshift` NASA used for the time shift. Reading needs `cdflib` (in `[kaguya]`).
 
-| Entry point | Resolution | Plasma source | File (`raw/omni/<directory>/YYYY/`) |
+| Entry point | Resolution | Plasma source | File (`raw/omni/nasa-spdf/omni_cdaweb/<directory>/YYYY/`) |
 |---|---|---|---|
 | `spn.omni.hro` | 5 min | Wind/SWE key parameters | `hro_5min/omni_hro_5min_YYYYMM01_v01.cdf` |
 | `spn.omni.hro_1min` | 1 min | Same | `hro_1min/omni_hro_1min_YYYYMM01_v01.cdf` |
@@ -89,6 +114,11 @@ They include the solar-wind velocity vector `velocity` (GSE, km/s), absent from 
 HRO2 uses the definitive Wind/SWE data, so its plasma values are more reliable but gaps are more frequent
 (for 1-minute data on 2008-02-29, $V_x$ is missing 16% of the time in HRO and 24% in HRO2). Both have the same variables.
 `spn.omni.high_resolution("1min", product="hro2")` selects the same products.
+The provider's files start in 1981 for HRO and 1995 for HRO2; earlier months are `outside_coverage`.
+
+Each product has the variable endpoints `velocity`, `magnetic_field`, `speed`, `density`, `pressure`, `timeshift` and `bsn_x`.
+`spn.omni.hro.velocity.load(time)` returns a `SopranArray` whose times mark the start of each averaging interval
+(`interval_start`, 60 or 300 seconds). `plan()` and `load()` treat missing data as for the hourly values, per monthly file.
 
 ```python
 hro = spn.omni.hro_1min.load(spn.period("2008-04-01", "2008-04-03"))

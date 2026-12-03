@@ -13,8 +13,10 @@ import pandas as pd
 
 from sopran.core.archive import ArchiveFiles
 from sopran.core.config import DownloadMode, resolve_download_mode
+from sopran.core.contract import DataEndpoint
 from sopran.core.errors import DatasetNotFoundError, DecodeError
 from sopran.core.pages import GuidePage, InfoPage, public_doc_urls
+from sopran.core.plan import LoadPlan
 from sopran.core.schema import InstrumentSchema
 from sopran.core.store import Store
 from sopran.core.time import TimeRange
@@ -56,6 +58,12 @@ class Chandrayaan1:
             view=view,
         )
 
+    def endpoints(self) -> dict[str, DataEndpoint]:
+        return {"sara.swim": self.sara.swim, "sara.cena": self.sara.cena, "m3": self.m3}
+
+    def example(self) -> GuidePage:
+        return self.sara.swim.example()
+
     def info(self) -> InfoPage:
         return InfoPage(
             "Chandrayaan-1", ("sara: SWIM and CENA EDR data", "m3: Level 2 reflectance strips")
@@ -80,12 +88,19 @@ class Sara:
         self.swim = SaraSensor(mission, "swim")
         self.cena = SaraSensor(mission, "cena")
 
+    def schema(self) -> InstrumentSchema:
+        return InstrumentSchema(
+            "chandrayaan1", "sara", (*SWIM_SCHEMA.variables, *CENA_SCHEMA.variables)
+        )
 
-@dataclass(frozen=True)
-class SaraLoadPlan:
-    dataset_id: str
-    time: TimeRange
-    catalog_url: str
+    def info(self) -> InfoPage:
+        return InfoPage("SARA", ("SWIM ion and CENA energetic neutral atom products",))
+
+    def guide(self, *, language: str = "ja") -> GuidePage:
+        return self.swim.guide(language=language)
+
+    def example(self) -> GuidePage:
+        return self.swim.example()
 
 
 @dataclass(frozen=True)
@@ -117,7 +132,13 @@ class SaraSensor:
             "ESA PSA",
         )
 
-    def plan(self, time: TimeRange | None = None) -> SaraLoadPlan:
+    def plan(
+        self,
+        time: TimeRange | None = None,
+        *,
+        download: DownloadMode | None = None,
+        include_questionable: bool = False,
+    ) -> LoadPlan:
         view = self.mission.view
         time = time or (view.time if view else None)
         if time is None:
@@ -136,7 +157,24 @@ class SaraSensor:
                 "QUERY": query,
             }
         )
-        return SaraLoadPlan(dataset, time, _PSA + "tap/sync?" + params)
+        archive = ArchiveFiles(self.mission.store, "chandrayaan1", "esa-psa", _PSA)
+        catalog = archive.planned(
+            f"{dataset}/catalog.csv", url=_PSA + "tap/sync?" + params, role="catalog"
+        )
+        files = [catalog]
+        local = next((p for p in archive.locations(catalog.provider_path) if p.is_file()), None)
+        if local is not None:
+            for obs_id, uid in _products(local, time, include_questionable):
+                _, path, url = _product_location(dataset, obs_id, uid)
+                files.append(archive.planned(path, time=time, url=url))
+        return LoadPlan(
+            f"chandrayaan1.sara.{self.sensor}",
+            time,
+            tuple(files),
+            {"archive_dataset": dataset, "include_questionable": include_questionable},
+            download or self.mission.download,
+            notes=("Overlapping observation ZIPs are selected from the ESA catalog.",),
+        )
 
     def read_product(self, path: Path | str, *, time: TimeRange | None = None) -> SaraObservation:
         """Read a locally available ESA ZIP without querying the archive."""
@@ -153,42 +191,23 @@ class SaraSensor:
         """Return one observation object per overlapping archive product."""
         if missing not in ("empty", "warn", "error"):
             raise ValueError("missing must be 'empty', 'warn', or 'error'")
-        plan = self.plan(time)
+        plan = self.plan(time, download=download, include_questionable=include_questionable)
+        assert plan.time is not None
+        dataset = plan.parameters["archive_dataset"]
+        entry = plan.files[0]
         policy = self.mission.download if download is None else resolve_download_mode(download)
         archive = ArchiveFiles(self.mission.store, "chandrayaan1", "esa-psa", _PSA)
-        catalog = archive.fetch(
-            f"{plan.dataset_id}/catalog.csv", download=policy, url=plan.catalog_url
-        )
+        catalog = archive.fetch(entry.provider_path, download=policy, url=entry.url)
         if catalog is None:
-            _report_missing(f"Missing SARA product catalog: {plan.catalog_url}", missing)
+            _report_missing(f"Missing SARA product catalog: {entry.url}", missing)
             return ()
 
         products = _products(catalog, plan.time, include_questionable)
         observations = []
         unavailable = []
         for obs_id, granule_uid in products:
-            product = obs_id.rsplit(":", 1)[-1]
-            identifier, _, version = granule_uid.rpartition("::")
-            if (
-                not _PRODUCT.fullmatch(product)
-                or obs_id != f"{plan.dataset_id}:DATA:{product}"
-                or identifier != obs_id
-                or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", version)
-            ):
-                raise DecodeError(f"Unexpected SARA archive product identifier: {obs_id}")
-            query = urlencode(
-                {
-                    "retrieval_access": "DIRECT",
-                    "retrieval_type": "PRODUCT",
-                    "tapclient": "EPN-TAP",
-                    "id": granule_uid,
-                }
-            )
-            path = archive.fetch(
-                f"{plan.dataset_id}/{product}_{version}.zip",
-                download=policy,
-                url=_PSA + "data?" + query,
-            )
+            product, relative, url = _product_location(dataset, obs_id, granule_uid)
+            path = archive.fetch(relative, download=policy, url=url)
             if path is None:
                 unavailable.append(product)
                 continue
@@ -208,6 +227,27 @@ def _report_missing(message: str, missing: _MISSING) -> None:
         raise DatasetNotFoundError(message)
     if missing == "warn":
         warnings.warn(message, UserWarning, stacklevel=3)
+
+
+def _product_location(dataset: str, obs_id: str, granule_uid: str) -> tuple[str, str, str]:
+    product = obs_id.rsplit(":", 1)[-1]
+    identifier, _, version = granule_uid.rpartition("::")
+    if (
+        not _PRODUCT.fullmatch(product)
+        or obs_id != f"{dataset}:DATA:{product}"
+        or identifier != obs_id
+        or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", version)
+    ):
+        raise DecodeError(f"Unexpected SARA archive product identifier: {obs_id}")
+    query = urlencode(
+        {
+            "retrieval_access": "DIRECT",
+            "retrieval_type": "PRODUCT",
+            "tapclient": "EPN-TAP",
+            "id": granule_uid,
+        }
+    )
+    return product, f"{dataset}/{product}_{version}.zip", _PSA + "data?" + query
 
 
 def _products(catalog: Path, time: TimeRange, include_questionable: bool) -> list[tuple[str, str]]:

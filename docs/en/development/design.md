@@ -22,7 +22,10 @@ The rules here are the ones the current implementation follows; decided plans an
   For pipelines these are `run()`, `collect()`, `scan()`, and `stream()`. An endpoint's `plot(time)` is a convenience that loads data;
   outputs meant to keep their conditions use `quicklook()`.
 - **Every level offers the same discovery tools:** `info()` (short description), `guide()` (detailed description), `schema()` (machine-readable definition),
-  `plan()` (plan before running), and `example()` (runnable example).
+  `plan()` (plan before running), and `example()` (runnable example). A data source lists all its endpoints with their attribute paths through `endpoints()`,
+  and `plan()` returns a `LoadPlan` everywhere: the files to read and whether each is local, in the shared directory, or only at the provider.
+  `plan()` checks local files only and never contacts the provider. The Protocols in `sopran.core.contract` express this contract, and
+  `tests/core/test_source_contract.py` checks it for every registered source.
 - **Meaningful names are canonical.** Names such as `energy_flux` and `magnetic_field` are the primary form in docs, plot labels, and schemas;
   short names such as `eflux` and `b` are aliases listed by `info()`. Aliases not in the specification are not added.
 - **Results carry types, units, frames, times, and bins.** Type boundaries with external libraries are explicit, and `Any` is not chained.
@@ -46,7 +49,12 @@ and the [Schemas](../reference/schemas.md) page all come from them, which keeps 
 - File lookup goes through the Store, layouts, and providers; machine-specific absolute paths are never embedded in the package.
 - The Store stays copyable with `rsync`. Manifests and catalogs contain only root-relative paths, and shard sidecars are the source of truth
   ([Moving A Store](../guide/store-sync.md)).
-- Missing values, zeros, not-retrieved data, calibration state, and quality flags are kept distinct.
+- Missing values, zeros, not-retrieved data, calibration state, and quality flags are kept distinct. Missing measured values stay in arrays as NaN;
+  retrieval units (days, months, files) without any data are recorded with a reason (not downloaded, not in the archive, outside coverage,
+  no records, manual acquisition) in the load result's `availability`.
+- Source files live at `raw/<mission>/<provider>/<provider_path>`, where `provider_path` equals the file's path at the provider.
+  Retrieval is concentrated in `ArchiveFiles`, which writes temporary files, replaces targets, and records sidecar JSON in one place.
+  When the layout changes, missions register migration rules and `sopran-store migrate-raw` moves existing Stores.
 - Schemas of saved datasets change even more carefully than the public API; incompatible changes bump the schema version.
 
 ## Dependencies
@@ -93,7 +101,7 @@ Individual research runs, comparison figures, and interpretations go to `working
 | Location | Role |
 |---|---|
 | `src/sopran/core/` | Store, configuration, Project/Case/View, data types, Pipeline, plotting, time alignment |
-| `src/sopran/missions/` | KAGUYA, ARTEMIS, Lunar Prospector, and OMNI readers, instruments, and product APIs |
+| `src/sopran/missions/` | KAGUYA, ARTEMIS, Lunar Prospector, OMNI, ACE, Wind, Chandrayaan-1, Chandrayaan-3, Blue Ghost 1, Apollo, LADEE, and IM-1 readers, instruments, and product APIs |
 | `src/sopran/bodies/moon/` | Moon products such as DEM, shadow, and SVM |
 | `src/sopran/frames/`, `src/sopran/maps/` | Coordinate and time conversion, shared map types |
 | `src/sopran/experimental/` | Experiments imported explicitly |
@@ -123,6 +131,11 @@ and which stage failed: retrieval, decoding, schema, or coordinate transform.
 ## Planned work
 
 ### Matching observations from multiple spacecraft with lunar surface data
+
+Matching by time and position is implemented as `spn.match` and `spn.Positions` ([Matching Observations](../guide/matching.md)).
+Each row keeps the source time, the time difference, both positions and their distance in a common frame, and the reason a row could not be matched.
+Synthetic Blue Ghost 1 LMS and ARTEMIS data check the time differences and the distance from the probe to the landing site.
+The items below are validation with real data and the lunar surface conditions to add to matching.
 
 A single `View` will share the time range, region, and Store across orbiters, landers, and lunar maps.
 Save reusable time ranges and regions in a `Case` and record the matching criteria in the provenance of each result. [Time, regions, and analysis context](../guide/views-cases.md)

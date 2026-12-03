@@ -19,6 +19,30 @@ flux.xr           # 中身の xarray.DataArray
 
 `metadata`はJSONに書き出せる形で、図やStoreへ保存するときの来歴（provenance）としてそのまま使われます。
 
+## 欠測の理由
+
+要求した期間の一部にデータが無いとき、`load()`は取得の単位（日・月・ファイル）ごとに理由を`availability`へ残します。
+値はあるが欠損や品質フラグで除いたものはNaNとして配列に残り、ここに挙がるのはデータそのものが無い単位です。
+
+```python
+fgm = spn.artemis.p1.fgm.magnetic_field.load(spn.period("2011-07-01", "2011-07-04"), download="never")
+fgm.availability.summary()        # '1 missing (not_downloaded 1)'
+fgm.missing                       # (MissingUnit(time=..., reason='not_downloaded', provider_path=...),)
+fgm.metadata["availability"]      # JSONに書ける形
+```
+
+| 理由 | 意味 |
+|---|---|
+| `not_downloaded` | Storeに無く、`download="never"`なので取得しなかった |
+| `not_in_archive` | 配布元にその単位のファイルが無い |
+| `outside_coverage` | ミッション・製品の観測期間の外 |
+| `no_records` | ファイルはあるが、要求した期間に記録が無い |
+| `manual_acquisition` | 手動での入手が必要 |
+
+`missing=`で、欠測があるときの扱いを選べます。既定の`"empty"`は理由を残すだけで、`"warn"`は警告を出し、
+`"error"`は`DatasetNotFoundError`にします。読み込む前に、どのファイルが手元にあるかは`plan()`で確かめられます
+（[データの構造をたどる](../start/explore.md)）。
+
 ## 切り出しと集約
 
 xarrayでよく使う操作は`SopranArray`から直接呼べます。結果も`SopranArray`で、スキーマの次元は結果に合わせて更新されます。

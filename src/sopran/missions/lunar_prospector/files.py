@@ -7,21 +7,14 @@ per-column constants from the PDS labels and become NaN here.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import date
-from math import isfinite
 from pathlib import Path
-from shutil import copyfileobj
-from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING
-from urllib.error import ContentTooShortError, HTTPError
-from urllib.request import urlopen
 
 import numpy as np
 
-from sopran.core.config import DownloadMode
 from sopran.core.errors import DecodeError
-from sopran.core.store import Store
+from sopran.core.raw_layout import prefix_rule, register_raw_layout_rule
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -65,68 +58,11 @@ def lp_support_path(dataset: str, name: str) -> str:
     return f"{VOLUMES[0][0]}/DATA/{dataset}/{name}"
 
 
-@dataclass
-class LpFileSource:
-    """Find, download, and register Lunar Prospector tables in a Store."""
-
-    store: Store
-    timeout_seconds: float = 120.0
-
-    def __post_init__(self) -> None:
-        if not isfinite(self.timeout_seconds) or self.timeout_seconds <= 0:
-            raise ValueError("timeout_seconds must be finite and positive")
-
-    def local_path(self, provider_path: str) -> Path:
-        return self.store.raw_path("lunar_prospector", "pds3", *provider_path.split("/"))
-
-    def fetch(self, provider_path: str, *, download: DownloadMode) -> Path | None:
-        """Return the local table, retrieving it per ``download``; ``None`` when there is none."""
-
-        target = self.local_path(provider_path)
-        if download != "always":
-            target = self.store.raw_input_path(
-                "lunar_prospector", "pds3", *provider_path.split("/")
-            )
-            if target.exists():
-                return target
-        if download == "never":
-            return None
-        try:
-            return self._download(provider_path, target)
-        except HTTPError as exc:
-            if exc.code == 404:
-                return None
-            raise
-
-    def _download(self, provider_path: str, target: Path) -> Path:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        url = PPI_VOLUME_URL + provider_path
-        with NamedTemporaryFile(
-            dir=target.parent, prefix=target.name + ".", suffix=".tmp", delete=False
-        ) as handle:
-            temporary = Path(handle.name)
-        try:
-            with (
-                urlopen(url, timeout=self.timeout_seconds) as response,
-                temporary.open("wb") as out,
-            ):
-                expected = response.headers.get("Content-Length")
-                copyfileobj(response, out)
-            if expected is not None and temporary.stat().st_size < int(expected):
-                raise ContentTooShortError(
-                    "Incomplete Lunar Prospector download", (str(target), response.headers)
-                )
-            temporary.replace(target)
-        finally:
-            temporary.unlink(missing_ok=True)
-        self.store.register_raw_file(
-            target.relative_to(self.store.raw_path()),
-            mission="lunar_prospector",
-            provider="pds-ppi",
-            provider_path=provider_path,
-            download_url=url,
-        )
-        return target
+register_raw_layout_rule(
+    "lunar_prospector",
+    prefix_rule("lunar_prospector/pds3", mission="lunar_prospector",
+                provider="pds-ppi", base_url=PPI_VOLUME_URL),
+)
 
 
 def read_mag(path: Path | str) -> xr.Dataset:

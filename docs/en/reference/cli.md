@@ -4,7 +4,7 @@ Installing SOPRAN provides the following commands. Each can also be called as `p
 
 | Command | Module | Purpose |
 |---|---|---|
-| `sopran-store` | `sopran.core.sync` | Synchronize, verify, and rebuild Store indexes |
+| `sopran-store` | `sopran.store_cli` | Synchronize, verify, and rebuild Store indexes; migrate the source-file layout |
 | `sopran-env-check` | `sopran.env_check` | Check the environment for building from source and the connection to remote data archives |
 | `sopran-schema-docs` | `sopran.schema_docs` | Generate the schema reference |
 | — | `sopran.experimental.kaguya.er_batch` | ER full-period batch ([ER Full-Period Batch](../experimental/er-batch.md)) |
@@ -12,7 +12,7 @@ Installing SOPRAN provides the following commands. Each can also be called as `p
 ## sopran-store
 
 ```text
-sopran-store [--data-root DATA_ROOT] {sync-list,verify,rebuild,excludes} ...
+sopran-store [--data-root DATA_ROOT] {sync-list,verify,rebuild,excludes,migrate-raw,revert-raw} ...
 ```
 
 Without `--data-root`, the Store from [Configuration](../guide/configuration.md) is used.
@@ -23,6 +23,12 @@ Without `--data-root`, the Store from [Configuration](../guide/configuration.md)
 | `verify` | Check shards against catalogs and sidecars | `--dataset`, `--layer`, `--variant`, `--all` |
 | `rebuild` | Rebuild catalogs and indexes from sidecars; creates sidecars for older datasets | `--layer` |
 | `excludes` | Print patterns of files that are not synchronized (for `rsync --exclude-from`) | |
+| `migrate-raw` | Print, as JSON, the plan that moves source files to `raw/<mission>/<provider>/<provider_path>`. With `--apply`, perform it and rewrite references in dataset manifests | `--apply`, `--raw-root PATH` (migrate a shared `raw` directory instead of the Store's), `--journal PATH` |
+| `revert-raw` | Undo a `migrate-raw --apply` from its journal | journal path |
+
+Run `migrate-raw` when no running job reads the same Store. Check the plan without `--apply` first, and inspect the files listed
+under `conflicts` and `unmanaged` by hand. Migrate the shared raw directory (`shared_raw_root`) with `--raw-root` so that it
+uses the same layout.
 
 See [Moving A Store](../guide/store-sync.md) for an example procedure.
 

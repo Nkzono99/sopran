@@ -17,7 +17,10 @@ from sopran.core.archive import (
     newest_version,
 )
 from sopran.core.config import DownloadMode, resolve_download_mode
-from sopran.core.errors import DatasetNotFoundError, DecodeError
+from sopran.core.errors import BackendError, DatasetNotFoundError, DecodeError
+from sopran.core.pages import ProductDocumentation
+from sopran.core.plan import LoadPlan, PlannedFile
+from sopran.core.schema import VariableSchema
 
 if TYPE_CHECKING:
     import xarray as xr
@@ -30,7 +33,15 @@ _BASE = "https://pds-imaging.jpl.nasa.gov/data/m3/"
 _ID = re.compile(r"M3[GT](\d{8})T\d{6}")
 
 
-class MoonMineralogyMapper:
+class MoonMineralogyMapper(ProductDocumentation):
+    title = "Moon Mineralogy Mapper"
+    description = "Level 2 reflectance and pixel locations for an orbital strip."
+    docs_path = "data/chandrayaan1/"
+    example_code = 'strip = spn.chandrayaan1.m3.load("M3G20081118T222604")'
+
+    def schema(self) -> VariableSchema:
+        return VariableSchema("reflectance", ("wavelength", "line", "pixel"), units="1")
+
     def __init__(self, mission: Chandrayaan1) -> None:
         self.mission = mission
 
@@ -42,9 +53,47 @@ class MoonMineralogyMapper:
         phase = "20081118_20090214" if date < "20090415" else "20090415_20090816"
         return f"CH1M3_0004/DATA/{phase}/{date[:6]}/L2/", f"CH1M3_0003/DATA/{phase}/{date[:6]}/L1B/"
 
-    def plan(self, observation: str) -> tuple[str, str]:
-        reflectance, location = self._directories(observation)
-        return _BASE + reflectance, _BASE + location
+    def plan(
+        self,
+        observation: str | None = None,
+        *,
+        wavelength_nm: float | None = None,
+        time: TimeRange | None = None,
+        download: DownloadMode | None = None,
+    ) -> LoadPlan:
+        selected = time or (self.mission.view.time if self.mission.view else None)
+        policy = download or self.mission.download
+        parameters = {"observation": observation, "wavelength_nm": wavelength_nm}
+        if observation is None:
+            return LoadPlan(
+                "chandrayaan1.m3",
+                selected,
+                parameters=parameters,
+                download=policy,
+                notes=("Select an M³ observation ID.",),
+            )
+        archive = ArchiveFiles(self.mission.store, "chandrayaan1", "pds-imaging", _BASE)
+        entries: list[PlannedFile] = []
+        directories = self._directories(observation)
+        for directory, kind, level in zip(directories, ("RFL", "LOC"), ("L2", "L1B"), strict=True):
+            pattern = re.compile(rf"{observation}_V(\d+)_{kind}\.HDR", re.IGNORECASE)
+            name = newest_local_version(archive.locations(directory), pattern)
+            stem = name[:-7] if name else f"{observation}_V*_"
+            for suffix in (
+                kind + ".HDR",
+                kind + ".IMG",
+                level + ".LBL",
+                *(("TIM.TAB",) if kind == "LOC" else ()),
+            ):
+                entries.append(archive.planned(directory + stem + suffix, time=selected))
+        return LoadPlan(
+            "chandrayaan1.m3",
+            selected,
+            tuple(entries),
+            parameters,
+            policy,
+            tuple(_BASE + directory for directory in directories),
+        )
 
     def load(
         self,
@@ -120,7 +169,7 @@ class MoonMineralogyMapper:
             from rasterio.errors import NotGeoreferencedWarning
             from rasterio.windows import Window
         except ImportError as exc:
-            raise RuntimeError('Install "sopran[chandrayaan1]" for M³ reflectance') from exc
+            raise BackendError('Install "sopran[chandrayaan1]" for M³ reflectance') from exc
 
         if time is not None and timing is None:
             raise ValueError("M³ time selection requires the matching TIM.TAB")

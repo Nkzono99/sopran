@@ -30,10 +30,10 @@ wfc = kg.lrs.wfc.ey_power_spectral_density.load(time)
 ## 元ファイルの取得と置き場所
 
 `download="missing"`（既定）では、Storeに無い元ファイルをDARTSの公開アーカイブから取得し、
-配布元のディレクトリ構成のまま`raw/kaguya/pds3/`に置きます。
+配布元のディレクトリ構成のまま`raw/kaguya/darts-pds3/`に置きます。
 
 ```text
-raw/kaguya/pds3/
+raw/kaguya/darts-pds3/
   sln-l-pace-3-pbf1-v3.0/YYYYMMDD/data/IPACE_PBF1_YYMMDD_<ESA1|ESA2|IMA|IEA>_V003.dat.gz
   sln-l-lmag-3-mag-ts-v1.0/nominal/YYYYMMDD/data/MAG_TSYYYYMMDD.dat
   sln-l-lrs-5-npw-spectrum-v1.0/YYYYMMDD/data/LRS_NPW_V010_YYYYMMDD.cdf
@@ -45,7 +45,7 @@ raw/kaguya/pds3/
 
 ```python
 kg.esa1.counts.plan(time)                         # 必要な元ファイル
-kg.esa1.select("2008-01-01").remote_files()       # 配布元でのパス
+kg.esa1.provider_paths(spn.day("2008-01-01"))       # 配布元でのパス
 ```
 
 PACEの校正テーブルはSPEDASと同じ配布元から、SPICEカーネルはNAIFとDARTSから取得します。
@@ -55,6 +55,8 @@ PACEの校正テーブルはSPEDASと同じ配布元から、SPICEカーネル�
 
 KAGUYAのエンドポイントは`download`、`missing`（既定`"empty"`）、派生量では`cache`を受け取ります。
 意味は[データ一覧](../index.md#共通の引数)にまとめています。
+元ファイルが無いとき、`missing="error"`は`DatasetNotFoundError`を出します。配布元からの取得に失敗すると`DownloadError`になります。
+取得中のファイルはStoreの一時ファイル（名前に`.sopran-tmp`を含む）に書き、完了後にURLとsha256をStoreの元ファイル台帳に記録します。
 
 ## データの有無を調べる
 
@@ -63,5 +65,8 @@ KAGUYAのエンドポイントは`download`、`missing`（既定`"empty"`）、�
 ```python
 daily = kg.esa1.counts.coverage(spn.month("2008-02"), freq="day")
 ```
+
+集計はStoreに保存し、`freq`、集計元のプロダクトとその版、校正する変数（`energy_flux`・`energy`）では校正テーブルの内容ごとに分けて再利用します。
+保存したあとで手元に元ファイルが増えた期間があれば、集計し直します。
 
 列の意味は[Storeにデータを保存する](../../guide/store.md#データの有無を集計する)にあります。

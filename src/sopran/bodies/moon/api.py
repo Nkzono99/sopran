@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 from sopran.core.config import DownloadMode, resolve_download_mode
 from sopran.core.pages import GuidePage, InfoPage
+from sopran.core.plan import LoadPlan, PlannedFile
 from sopran.core.schema import InstrumentSchema, VariableSchema
 from sopran.core.store import Store
 from sopran.maps.raster import RasterLayer
@@ -14,7 +15,7 @@ from .diviner import DivinerTemperature
 from .diviner_rdr import DivinerRdr
 from .grail import GrailGravity
 from .lp_spectrometers import LpAbundanceMap, LpNeutronMap
-from .models import SurfacePlan, format_list
+from .models import format_list
 from .parameters import surface_parameters
 from .schema import MOON_SURFACE_SCHEMA
 from .sources import SURFACE_SOURCE_INFO, SURFACE_SOURCES, canonical_source_id
@@ -140,6 +141,12 @@ class Moon:
     def example(self) -> GuidePage:
         return guides.moon_example()
 
+    def endpoints(self) -> dict[str, Any]:
+        return {key: getattr(self, key) for key in (
+            "dem", "svm_tsunakawa2015", "svm_ravat2020", "sza", "shadow", "illumination",
+            "gravity", "lp_abundance", "lp_neutrons", "surface_temperature", "diviner_rdr",
+        )}
+
     def magnetic_anomalies(
         self,
         catalog: AnomalyCatalog = "blewett2011",
@@ -246,15 +253,33 @@ class SurfaceEndpoint:
     def sources(self) -> tuple[str, ...]:
         return SURFACE_SOURCES.get(self.product, ())
 
-    def plan(self, **parameters: Any) -> SurfacePlan:
+    def plan(self, **parameters: Any) -> LoadPlan:
         normalized_parameters = self._with_view_defaults(parameters)
         if self.default_source is not None and "source" not in normalized_parameters:
             normalized_parameters["source"] = self.default_source
         if self.default_model is not None and "model" not in normalized_parameters:
             normalized_parameters["model"] = self.default_model
-        return SurfacePlan(
-            body=self.body.name,
-            product=self.product,
+        store = loaders.coerce_store(normalized_parameters.pop("store", self.body.store))
+        policy = resolve_download_mode(normalized_parameters.pop("download", self.body.download))
+        files: tuple[PlannedFile, ...] = ()
+        path = normalized_parameters.get("path", normalized_parameters.get("filepath"))
+        if path is not None:
+            local = Path(path)
+            files = (PlannedFile(str(local), "local" if local.is_file() else "manual"),)
+        elif self.default_source is not None:
+            source = canonical_source_id(normalized_parameters["source"])
+            info = SURFACE_SOURCE_INFO.get(source)
+            files = ((loaders.planned_surface_file(store, info),) if info is not None
+                     else (PlannedFile(source, "manual", note="Supply the raster with path=."),))
+        else:
+            dem = normalized_parameters.get("dem")
+            if isinstance(dem, LoadPlan):
+                files = dem.files
+        return LoadPlan(
+            dataset_id=f"moon.{self.variable}",
+            time=self.body.view.time if self.body.view else None,
+            files=files,
+            download=policy,
             parameters=surface_parameters(self.product, normalized_parameters),
         )
 
@@ -286,25 +311,25 @@ class SurfaceEndpoint:
         *,
         source: str | None = None,
         store: Store | None = None,
-        target: Path | str | None = None,
         overwrite: bool = False,
     ) -> Path:
         return loaders.download_surface_source(
             self.source_info(source),
             product=self.product,
             store=store if store is not None else self.body.store,
-            target=target,
             overwrite=overwrite,
         )
 
     def load(self, **parameters: Any) -> RasterLayer:
         """Load the raster from ``path=`` or the Store.
 
-        Without ``path=``, the file is read from ``raw/moon/<product>/`` of ``store=``
+        Without ``path=``, the file is read from ``raw/moon/<provider>/`` of ``store=``
         (default: the body's Store) and retrieved first when the download policy
         (``download=``, default: the body's policy) allows it.
         """
 
+        if self.product in _TIME_DEPENDENT_PRODUCTS:
+            return self.compute(**parameters)
         parameters = self._with_view_defaults(parameters)
         parameters.setdefault("store", self.body.store)
         parameters.setdefault("download", self.body.download)
@@ -312,19 +337,19 @@ class SurfaceEndpoint:
 
     def compute(self, **parameters: Any) -> RasterLayer:
         plan = self.plan(**parameters)
-        if plan.product == "sza":
+        if self.product == "sza":
             from .sza import compute_sza_layer
 
             return compute_sza_layer(self, plan)
-        if plan.product == "illumination":
+        if self.product == "illumination":
             from .illumination import compute_illumination_layer
 
             return compute_illumination_layer(self, plan)
-        if plan.product == "shadow":
+        if self.product == "shadow":
             from .shadow import compute_shadow_layer
 
             return compute_shadow_layer(self, plan)
-        raise NotImplementedError(f"Moon.{plan.product}.compute() is not implemented yet")
+        raise NotImplementedError(f"Moon.{self.product}.compute() is not implemented yet")
 
     def _with_view_defaults(self, parameters: dict[str, Any]) -> dict[str, Any]:
         normalized = dict(parameters)

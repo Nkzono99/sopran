@@ -5,6 +5,27 @@ from datetime import UTC, date, datetime, timedelta
 from datetime import time as datetime_time
 from typing import Any
 
+from sopran.core.errors import ConfigError
+
+#: Time scales accepted for input times, mapped to their canonical names.
+_TIME_SCALES = {"utc": "utc", "tdb": "tdb", "et": "tdb", "tt": "tt", "tdt": "tt"}
+
+
+def normalize_time_scale(value: str) -> str:
+    """Return the canonical time scale of input times: ``utc``, ``tdb`` or ``tt``.
+
+    ``et`` is accepted as SPICE's name for TDB and ``tdt`` as the former name of TT.
+    """
+
+    key = str(value).strip().lower()
+    try:
+        return _TIME_SCALES[key]
+    except KeyError:
+        raise ConfigError(
+            "time_scale must be 'utc', 'tdb' (alias 'et') or 'tt' (alias 'tdt'); "
+            f"got {value!r}"
+        ) from None
+
 
 @dataclass(frozen=True)
 class TimeRange:
@@ -39,6 +60,15 @@ class TimeRange:
             days.append(current.isoformat())
             current += timedelta(days=1)
         return days
+
+
+def day_windows(time: TimeRange) -> tuple[tuple[str, TimeRange], ...]:
+    """Days in this request and their clipped half-open UTC intervals."""
+    return tuple(
+        (label, TimeRange(max(span.start, time.start), min(span.stop, time.stop)))
+        for label in time.days()
+        for span in (day(label),)
+    )
 
 
 def period(start: object, stop: object) -> TimeRange:

@@ -1191,8 +1191,10 @@ def test_loaded_array_writes_parquet_dataset_to_store(tmp_path) -> None:
     assert record.manifest()["dataset_id"] == "kaguya.esa1.quality"
     assert record.manifest()["layer"] == "normalized"
     assert record.manifest()["product"] == "quality"
-    assert record.manifest()["source_files"] == [
-        str(tmp_path / "raw" / "kaguya" / "esa1.pbf")
+    # The source lies outside the Store, so only its name is kept (it does not exist).
+    assert record.manifest()["source_files"] == []
+    assert record.manifest()["external_source_files"] == [
+        {"name": "esa1.pbf", "checksum": None, "size_bytes": None}
     ]
     assert record.manifest()["provenance"] == {"source": "unit-test"}
     assert record.schema()["variables"][0]["name"] == "quality"
@@ -1202,6 +1204,20 @@ def test_loaded_array_writes_parquet_dataset_to_store(tmp_path) -> None:
         {"time": "t0", "quality": 0},
         {"time": "t1", "quality": 1},
     ]
+
+
+def test_loaded_array_to_polars_without_polars_raises_backend_error(monkeypatch) -> None:
+    import sys
+
+    loaded = SopranArray(
+        name="quality",
+        time=spn.period("2008-01-01", "2008-01-02"),
+        schema=spn.VariableSchema(name="quality", dims=("time",)),
+        xr=xr.DataArray(np.array([0, 1]), dims=("time",), name="quality"),
+    )
+    monkeypatch.setitem(sys.modules, "polars", None)
+    with pytest.raises(spn.BackendError, match=r"sopran\[kaguya\]"):
+        loaded.to_polars()
 
 
 def test_loaded_array_write_parquet_accepts_loaded_array_as_context(tmp_path) -> None:
@@ -1493,6 +1509,32 @@ def test_plot_stack_quicklook_writes_png_and_metadata(tmp_path) -> None:
         "timezone": "UTC",
         "cadence_policy": "native",
     }
+
+
+def test_quicklook_closes_its_figures_but_plot_keeps_them_open(tmp_path) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    quality = xr.DataArray(
+        np.array([0, 1]),
+        dims=("time",),
+        coords={"time": ["2008-01-01T00:00:00", "2008-01-01T00:01:00"]},
+        name="quality",
+    )
+    stack = spn.stack(spn.line(quality))
+    before = set(plt.get_fignums())
+    for index in range(3):
+        stack.quicklook(f"batch_{index}", root=tmp_path, formats=("png", "html"))
+    with pytest.raises(ValueError, match="png and html"):
+        stack.quicklook("unsupported", root=tmp_path, formats=("svg",))
+    assert set(plt.get_fignums()) == before
+    assert (tmp_path / "batch_2.png").exists()
+
+    result = stack.plot()
+    assert result.fig.number in plt.get_fignums()
+    plt.close(result.fig)
 
 
 def test_plot_stack_quicklook_applies_configure_before_saving(tmp_path) -> None:

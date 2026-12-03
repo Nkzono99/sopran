@@ -12,7 +12,6 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date
-from pathlib import Path
 from typing import Literal
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -61,9 +60,10 @@ def default_probes() -> tuple[SourceProbe, ...]:
     """Return one probe per archive, using the loaders' own URL builders."""
 
     from sopran.bodies.moon.sources import SURFACE_SOURCE_INFO
+    from sopran.frames.kernels import MOON_SPICE_KERNELS, NAIF_BASE_URL
     from sopran.missions.artemis.cdaweb import artemis_filename, artemis_remote_dir
+    from sopran.missions.kaguya.archive import DARTS_PDS3_BASE_URL
     from sopran.missions.kaguya.files import (
-        KaguyaFileSource,
         iter_public_paths,
         lmag_public_templates,
         lrs_public_template,
@@ -73,44 +73,38 @@ def default_probes() -> tuple[SourceProbe, ...]:
         PACE_CALIBRATION_BASE_URL,
         pace_calibration_remote_files,
     )
-    from sopran.missions.kaguya.spice import (
-        MOON_ME_SPICE_KERNELS,
-        SELENE_STATIC_SPICE_KERNELS,
-    )
+    from sopran.missions.kaguya.spice import SELENE_STATIC_SPICE_KERNELS
     from sopran.missions.lunar_prospector.files import PPI_VOLUME_URL, lp_provider_path
     from sopran.missions.omni.hourly import BASE_URL as OMNI_BASE_URL
     from sopran.missions.omni.hro import hro_remote_url
 
     day = "2008-02-29"
-    # Only remote_url() is used, so the local root is irrelevant.
-    darts = KaguyaFileSource(local_root=Path())
-    calibration = KaguyaFileSource(
-        local_root=Path(), remote_base_url=PACE_CALIBRATION_BASE_URL
-    )
     lrs_template, _resolution, _skip = lrs_public_template("NPW")
     probes = [
         SourceProbe(
             "kaguya.pace",
             "JAXA DARTS",
-            darts.remote_url(iter_public_paths(pace_pbf_public_template("ESA1"), day)[0]),
+            DARTS_PDS3_BASE_URL + iter_public_paths(pace_pbf_public_template("ESA1"), day)[0],
         ),
         SourceProbe(
             "kaguya.lmag",
             "JAXA DARTS",
-            darts.remote_url(iter_public_paths(lmag_public_templates()[0], day)[0]),
+            DARTS_PDS3_BASE_URL + iter_public_paths(lmag_public_templates()[0], day)[0],
         ),
         SourceProbe(
             "kaguya.lrs",
             "JAXA DARTS",
-            darts.remote_url(iter_public_paths(lrs_template, day)[0]),
+            DARTS_PDS3_BASE_URL + iter_public_paths(lrs_template, day)[0],
         ),
-        SourceProbe("kaguya.spice", "JAXA DARTS", SELENE_STATIC_SPICE_KERNELS[0].url),
+        SourceProbe(
+            "kaguya.spice", "JAXA DARTS", DARTS_PDS3_BASE_URL + SELENE_STATIC_SPICE_KERNELS[0]
+        ),
         SourceProbe(
             "kaguya.pace.calibration",
             "Kyoto University",
-            calibration.remote_url(pace_calibration_remote_files(["ESA1"])[0]),
+            PACE_CALIBRATION_BASE_URL + pace_calibration_remote_files(["ESA1"])[0],
         ),
-        SourceProbe("spice.generic_kernels", "NASA NAIF", MOON_ME_SPICE_KERNELS[0].url),
+        SourceProbe("spice.generic_kernels", "NASA NAIF", NAIF_BASE_URL + MOON_SPICE_KERNELS[0]),
         SourceProbe("omni.hourly", "NASA SPDF", OMNI_BASE_URL + "omni2_2008.dat"),
         SourceProbe(
             "lunar_prospector.er",
@@ -126,7 +120,11 @@ def default_probes() -> tuple[SourceProbe, ...]:
         SourceProbe("omni.hro", "NASA SPDF", hro_remote_url("hro_1min", 2008, 2)),
     ]
     probes.extend(
-        SourceProbe(f"moon.dem.{source_id}", "USGS Astrogeology", info.url)
+        SourceProbe(
+            f"moon.{info.product}.{source_id}",
+            "USGS Astrogeology" if info.provider == "usgs-astrogeology" else info.provider,
+            info.url,
+        )
         for source_id, info in SURFACE_SOURCE_INFO.items()
         if info.url is not None
     )

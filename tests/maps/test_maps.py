@@ -96,3 +96,37 @@ def test_region_records_latitude_type_metadata() -> None:
             body="moon",
             lat_type="geodetic",
         )
+
+
+def _raster(values, *, lon, lat) -> spn.RasterLayer:
+    return spn.RasterLayer(values, lon=lon, lat=lat, product="p", variable="v", source="fixture")
+
+
+def test_raster_sample_returns_nan_for_missing_positions() -> None:
+    np = pytest.importorskip("numpy")
+    layer = _raster([[1.0, 2.0], [3.0, 4.0]], lon=[10.5, 11.5], lat=[1.5, 0.5])
+
+    assert np.isnan(layer.sample(lat=np.nan, lon=10.5))
+    assert np.isnan(layer.sample(lat=1.5, lon=np.nan))
+    sampled = layer.sample(lat=[1.5, np.nan], lon=[10.5, 11.5])
+    assert sampled[0] == 1.0
+    assert np.isnan(sampled[1])
+
+
+def test_raster_sample_returns_nan_outside_the_cells() -> None:
+    np = pytest.importorskip("numpy")
+    layer = _raster([[1.0, 2.0], [3.0, 4.0]], lon=[10.5, 11.5], lat=[1.5, 0.5])
+
+    assert layer.sample(lat=1.99, lon=11.99) == 2.0
+    assert layer.sample(lat=0.0, lon=10.0) == 3.0
+    assert np.isnan(layer.sample(lat=2.1, lon=10.5))
+    assert np.isnan(layer.sample(lat=-0.1, lon=10.5))
+    assert np.isnan(layer.sample(lat=1.5, lon=9.9))
+    assert np.isnan(layer.sample(lat=1.5, lon=190.0))
+
+
+def test_raster_sample_has_no_longitude_edge_on_a_global_grid() -> None:
+    np = pytest.importorskip("numpy")
+    layer = _raster(np.ones((1, 720)), lon=np.arange(0.25, 360.0, 0.5), lat=[0.25])
+
+    np.testing.assert_array_equal(layer.sample(lat=0.25, lon=[0.0, 359.99, -0.01, 720.1]), 1.0)

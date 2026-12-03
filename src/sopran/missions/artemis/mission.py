@@ -1,26 +1,44 @@
+"""ARTEMIS probes P1 (THEMIS-B) and P2 (THEMIS-C): FGM, ESA and state endpoints."""
+
 from __future__ import annotations
 
-import warnings
+import re
 from collections.abc import Callable
-from dataclasses import dataclass
-from datetime import date
 from difflib import get_close_matches
 from importlib.resources import files
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
+import numpy as np
+
+from sopran.core.availability import (
+    Availability,
+    MissingMode,
+    MissingUnit,
+    validate_missing_mode,
+)
 from sopran.core.config import DownloadMode, resolve_download_mode
 from sopran.core.data import SopranArray
-from sopran.core.errors import DatasetNotFoundError
 from sopran.core.pages import GuidePage, InfoPage, public_doc_urls
-from sopran.core.schema import InstrumentSchema, VariableSchema
+from sopran.core.plan import LoadPlan, PlannedFile
+from sopran.core.positions import Positions
+from sopran.core.schema import INTEGRATION_COORD, InstrumentSchema, VariableSchema
+from sopran.core.spdf import (
+    daily_cdf_paths,
+    daily_cdf_plan,
+    daily_cdf_relative,
+    select_cdf_interval,
+)
 from sopran.core.store import Store
-from sopran.core.time import TimeRange
+from sopran.core.time import TimeRange, day
 
 from .cdaweb import (
+    COVERAGE_START,
     PROBE_IDS,
-    ArtemisFileSource,
     EsaMode,
+    artemis_dataset,
+    artemis_directory,
+    artemis_files,
     artemis_remote_dir,
     read_esa_variable,
     read_fgm_field,
@@ -33,10 +51,17 @@ if TYPE_CHECKING:
     from sopran.core.plotting import PlotItem
     from sopran.core.view import View
 
-MissingMode = Literal["empty", "warn", "error"]
-
 _GUIDE_LANGUAGES = ("ja", "en")
 _PUBLIC_DOC_URLS = public_doc_urls("data/artemis/")
+
+# Time fields from the SPDF master CDFs (thb_l2_fgm, thb_l2_esa, thb_l1_state):
+# all times are UTC seconds since 1970 ("unleaped seconds"). FGS is the on-board spin
+# fit ("spin-resolution/~3 sec"); the files do not say where in the spin the time
+# tag lies, so no time_reference is declared. ESA times "mark center time of data
+# sample" and <prefix>_delta_time gives each sample's duration, carried as the
+# integration_time coordinate. State positions are instantaneous ephemeris values.
+_UTC = "UTC"
+_ESA_TIME: dict[str, Any] = {"time_scale": _UTC, "time_reference": "interval_center"}
 
 ARTEMIS_MAGNETIC_FIELD = VariableSchema(
     name="magnetic_field",
@@ -45,6 +70,8 @@ ARTEMIS_MAGNETIC_FIELD = VariableSchema(
     units="nT",
     frame="GSE",
     description="FGM spin-resolution (~3 s, FGS) magnetic field vector in GSE.",
+    time_scale=_UTC,
+    integration_seconds=3.0,
 )
 ARTEMIS_FGM_SCHEMA = InstrumentSchema(
     mission="artemis",
@@ -57,6 +84,8 @@ ARTEMIS_POSITION = VariableSchema(
     units="km",
     frame="SSE",
     description="THEMIS state position relative to the Moon centre in SSE coordinates.",
+    time_scale=_UTC,
+    time_reference="instant",
 )
 ARTEMIS_STATE_SCHEMA = InstrumentSchema(
     mission="artemis", instrument="state", variables=(ARTEMIS_POSITION,)
@@ -72,6 +101,7 @@ ARTEMIS_ION_ENERGY_FLUX = VariableSchema(
     ),
     log_scale=True,
     log_dims=("energy",),
+    **_ESA_TIME,
 )
 ARTEMIS_ELECTRON_ENERGY_FLUX = VariableSchema(
     name="electron_energy_flux",
@@ -84,12 +114,15 @@ ARTEMIS_ELECTRON_ENERGY_FLUX = VariableSchema(
     ),
     log_scale=True,
     log_dims=("energy",),
+    **_ESA_TIME,
 )
 ARTEMIS_ION_DENSITY = VariableSchema(
     name="ion_density",
     dims=("time",),
     units="cm^-3",
     description="ESA ground-processed ion density moment.",
+    quality="data_quality",
+    **_ESA_TIME,
 )
 ARTEMIS_ION_VELOCITY = VariableSchema(
     name="ion_velocity",
@@ -98,24 +131,30 @@ ARTEMIS_ION_VELOCITY = VariableSchema(
     units="km/s",
     frame="GSE",
     description="ESA ground-processed ion bulk velocity moment in GSE.",
+    quality="data_quality",
+    **_ESA_TIME,
 )
 ARTEMIS_ELECTRON_DENSITY = VariableSchema(
     name="electron_density",
     dims=("time",),
     units="cm^-3",
     description="ESA ground-processed electron density moment.",
+    quality="data_quality",
+    **_ESA_TIME,
 )
 ARTEMIS_ION_QUALITY = VariableSchema(
     name="ion_data_quality",
     dims=("time",),
     units="1",
     description="Native ESA ion moment quality flags (0 is good; missing flags are NaN).",
+    **_ESA_TIME,
 )
 ARTEMIS_ELECTRON_QUALITY = VariableSchema(
     name="electron_data_quality",
     dims=("time",),
     units="1",
     description="Native ESA electron moment quality flags (0 is good; missing flags are NaN).",
+    **_ESA_TIME,
 )
 ARTEMIS_ESA_SCHEMA = InstrumentSchema(
     mission="artemis",
@@ -157,7 +196,7 @@ class Artemis:
         self.store = store or Store()
         self.download = resolve_download_mode(download)
         self.view = view
-        self.files = ArtemisFileSource(self.store, timeout_seconds=timeout_seconds)
+        self.files = artemis_files(self.store, timeout_seconds=timeout_seconds)
         self.p1: ArtemisProbe = ArtemisProbe(self, "p1")
         self.p2: ArtemisProbe = ArtemisProbe(self, "p2")
 
@@ -208,6 +247,18 @@ fig = plot_result.fig
 """,
         )
 
+    def endpoints(self) -> dict[str, ArtemisVariableEndpoint]:
+        """Every loadable variable, keyed by its attribute path (``"p1.fgm.magnetic_field"``)."""
+
+        return {
+            f"{probe.probe}.{instrument.instrument_id}.{variable.name}": getattr(
+                instrument, variable.name
+            )
+            for probe in (self.p1, self.p2)
+            for instrument in probe.instruments()
+            for variable in instrument.schema_definition.variables
+        }
+
 
 class ArtemisProbe:
     def __init__(self, mission: Artemis, probe: str) -> None:
@@ -237,6 +288,40 @@ class ArtemisProbe:
 
     def example(self) -> GuidePage:
         return self.mission.example()
+
+    def instruments(self) -> tuple[_ArtemisInstrument, ...]:
+        return (self.fgm, self.esa, self.state)
+
+    def schema(self) -> InstrumentSchema:
+        """Every variable of the probe's FGM, ESA and state products."""
+
+        return InstrumentSchema(
+            mission="artemis",
+            instrument=self.probe,
+            variables=tuple(
+                variable
+                for instrument in self.instruments()
+                for variable in instrument.schema_definition.variables
+            ),
+        )
+
+    def positions(
+        self,
+        time: TimeRange | None = None,
+        *,
+        download: DownloadMode | None = None,
+        missing: MissingMode = "empty",
+    ) -> Positions:
+        """Spacecraft positions (selenocentric SSE, km) for cross-mission matching.
+
+        Built from ``state.position``; days without a state file give no rows and
+        are listed by ``state.position.load(...).availability``.
+        """
+
+        array = self.state.position.load(time, download=download, missing=missing)
+        return Positions.from_array(
+            array, name=f"artemis.{self.probe}", definition="spacecraft", origin="MOON"
+        )
 
 
 class _ArtemisInstrument:
@@ -357,13 +442,6 @@ def _esa_reader(probe_id: str, name: str) -> Callable[[Path, EsaMode], xr.DataAr
     return read
 
 
-@dataclass(frozen=True)
-class ArtemisLoadPlan:
-    dataset_id: str
-    time: TimeRange
-    remote_directories: tuple[str, ...] = ()
-
-
 class ArtemisVariableEndpoint:
     def __init__(
         self,
@@ -389,7 +467,10 @@ class ArtemisVariableEndpoint:
             f"dims: {self._schema.dims}",
             f"units: {self._schema.units}",
             f"frame: {self._schema.frame or 'none'}",
+            f"time: {self._schema.time_label() or 'UTC'}",
+            f"quality: {self._schema.quality or 'none'}",
             f"aliases: {', '.join(self._schema.aliases) or 'none'}",
+            f"coverage: from {COVERAGE_START[self._key]}",
         ]
         if self._esa:
             lines.append("mode: 'reduced' (default, ~3 s), 'full', or 'burst'")
@@ -430,16 +511,48 @@ plot_result = spn.stack(item).plot()
 """,
         )
 
-    def plan(self, time: TimeRange | None = None) -> ArtemisLoadPlan:
+    @property
+    def _key(self) -> tuple[str, str]:
+        return self.instrument.probe.probe_id, self.instrument.instrument_id
+
+    @property
+    def _directory(self) -> str:
+        return artemis_directory(*self._key)
+
+    @property
+    def _dataset(self) -> str:
+        return artemis_dataset(*self._key)
+
+    def plan(
+        self,
+        time: TimeRange | None = None,
+        *,
+        download: DownloadMode | None = None,
+        mode: EsaMode = "reduced",
+    ) -> LoadPlan:
+        """Daily files a ``load()`` over ``time`` reads and where they are now (no network)."""
+
         time = _bound_time(self, time)
-        probe_id = self.instrument.probe.probe_id
-        years = sorted({int(day[:4]) for day in time.days()})
-        return ArtemisLoadPlan(
+        mission = self.instrument.probe.mission
+        inside, outside = _coverage(time, self._key)
+        planned = [self._unavailable(unit) for unit in outside]
+        if inside is not None:
+            planned.extend(daily_cdf_plan(mission.files, self._directory, self._dataset, inside))
+        years = sorted({int(label[:4]) for label in (inside.days() if inside is not None else ())})
+        parameters: dict[str, Any] = {
+            "probe": self.instrument.probe.probe,
+            "spacecraft": self.instrument.probe.probe_id,
+            "instrument": self.instrument.instrument_id,
+        }
+        if self._esa:
+            parameters["mode"] = mode
+        return LoadPlan(
             dataset_id=self.dataset_id,
             time=time,
-            remote_directories=tuple(
-                artemis_remote_dir(probe_id, self.instrument.instrument_id, year) for year in years
-            ),
+            files=tuple(planned),
+            parameters=parameters,
+            download=mission.download if download is None else resolve_download_mode(download),
+            remote_directories=tuple(artemis_remote_dir(*self._key, year) for year in years),
         )
 
     def load(
@@ -453,41 +566,43 @@ plot_result = spn.stack(item).plot()
         """Read the daily files for ``time``, retrieving missing ones per ``download``.
 
         ``mode`` selects the ESA mode (``reduced``, ``full`` or ``burst``) and is
-        ignored for FGM. Days without a file give an empty result by default;
-        ``missing="warn"`` or ``"error"`` reports them.
+        ignored for FGM. Days without data are listed in ``result.availability``
+        with a reason and give an empty result by default; ``missing="warn"`` or
+        ``"error"`` reports them.
         """
 
         time = _bound_time(self, time)
-        if missing not in ("empty", "warn", "error"):
-            raise ValueError("missing must be 'empty', 'warn', or 'error'")
+        validate_missing_mode(missing)
         mission = self.instrument.probe.mission
         policy = mission.download if download is None else resolve_download_mode(download)
         probe_id = self.instrument.probe.probe_id
+        inside, outside = _coverage(time, self._key)
+        units = list(outside)
         arrays: list[xr.DataArray] = []
         paths: list[Path] = []
-        missing_days: list[str] = []
-        for day in time.days():
-            path = mission.files.file_for_day(
-                probe_id, self.instrument.instrument_id, date.fromisoformat(day), download=policy
+        if inside is not None:
+            found, absent = daily_cdf_paths(
+                mission.files, self._directory, self._dataset, inside, policy
             )
-            if path is None:
-                missing_days.append(day)
-                continue
-            paths.append(path)
-            arrays.append(self._reader(path, mode))
-        if missing_days:
-            message = self._missing_message(missing_days, policy)
-            if missing == "error":
-                raise DatasetNotFoundError(message)
-            if missing == "warn":
-                warnings.warn(message, UserWarning, stacklevel=2)
-        array = _combine(arrays, self._schema, time)
+            units.extend(absent)
+            for path in found:
+                array = self._reader(path, mode)
+                arrays.append(array)
+                paths.append(path)
+                unit = _no_records(array, path, inside, self._directory)
+                if unit is not None:
+                    units.append(unit)
+        units.sort(key=lambda unit: unit.time.start if unit.time is not None else time.start)
+        array = (
+            select_cdf_interval(arrays, time) if arrays else _empty_array(self._schema, self._esa)
+        )
         array.name = self.name
         array.attrs.update(
             {
                 "units": self._schema.units,
                 "description": self._schema.description,
                 "spacecraft": probe_id,
+                "time_scale": "UTC",
                 "source": (
                     "NASA SPDF THEMIS Level 1 state"
                     if self.instrument.instrument_id == "state"
@@ -495,17 +610,22 @@ plot_result = spn.stack(item).plot()
                 ),
             }
         )
+        if self._schema.time_reference is not None:
+            array.attrs["time_reference"] = self._schema.time_reference
         if self._schema.frame:
             array.attrs["frame"] = self._schema.frame
         if self._esa:
             array.attrs["esa_mode"] = mode
         array.attrs.pop("source_file", None)
+        availability = Availability(time, tuple(units))
+        availability.report(missing, label=self._label())
         return SopranArray(
             name=self.name,
             time=time,
             schema=self._schema,
             files=tuple(paths),
             xr=array,
+            availability=availability,
         )
 
     def plot(self, time: TimeRange | None = None, **kwargs: Any) -> Any:
@@ -574,60 +694,98 @@ plot_result = spn.stack(item).plot()
             yscale=yscale or schema.default_yscale(y),
         )
 
-    def _missing_message(self, days: list[str], policy: DownloadMode) -> str:
+    def _label(self) -> str:
         probe = self.instrument.probe.probe.upper()
         instrument = self.instrument.instrument_id.upper()
-        shown = ", ".join(days[:5]) + (" ..." if len(days) > 5 else "")
-        hint = (
-            "Downloads are disabled (download='never'); retry with download='missing'."
-            if policy == "never"
-            else "The SPDF archive has no file for these days."
+        return f"ARTEMIS {probe} {instrument} {self.name} ({self.dataset_id})"
+
+    def _unavailable(self, unit: MissingUnit) -> PlannedFile:
+        assert unit.time is not None
+        label = unit.time.start.date().isoformat()
+        folder, _stem, display = daily_cdf_relative(self._directory, self._dataset, label)
+        relative = f"{folder}/{display}"
+        return PlannedFile(
+            provider_path=relative,
+            status="unavailable",
+            raw_path=self.instrument.probe.mission.files.raw_relative(relative),
+            time=unit.time,
+            note=unit.detail,
         )
-        return f"ARTEMIS {probe} {instrument} has no file for {len(days)} day(s): {shown}. {hint}"
 
 
 def _pop_load_options(kwargs: dict[str, Any]) -> dict[str, Any]:
     return {key: kwargs.pop(key) for key in ("download", "mode", "missing") if key in kwargs}
 
 
-def _combine(arrays: list[xr.DataArray], schema: VariableSchema, time: TimeRange) -> xr.DataArray:
-    import numpy as np
-    import xarray as xr
+def _coverage(
+    selected: TimeRange, key: tuple[str, str]
+) -> tuple[TimeRange | None, tuple[MissingUnit, ...]]:
+    """Part of ``selected`` inside the archive's coverage and the days before it."""
 
-    if not arrays:
-        return _empty_array(schema)
-    combined = arrays[0] if len(arrays) == 1 else xr.concat(arrays, dim="time")
-    combined = combined.sortby("time")
-    times = combined["time"].values
-    keep = np.concatenate(([True], times[1:] != times[:-1])) if times.size else times.astype(bool)
-    start = np.datetime64(time.start.replace(tzinfo=None), "ns")
-    stop = np.datetime64(time.stop.replace(tzinfo=None), "ns")
-    keep &= (times >= start) & (times < stop)
-    return combined.isel(time=np.flatnonzero(keep))
+    first = COVERAGE_START[key]
+    start = day(first).start
+    outside = tuple(
+        MissingUnit(
+            day(label),
+            "outside_coverage",
+            detail=f"{artemis_dataset(*key)} files start {first}",
+        )
+        for label in selected.days()
+        if label < first
+    )
+    if selected.stop <= start:
+        return None, outside
+    return (selected if selected.start >= start else TimeRange(start, selected.stop)), outside
 
 
-def _empty_array(schema: VariableSchema) -> xr.DataArray:
-    import numpy as np
+_DAY_IN_NAME = re.compile(r"_(\d{4})(\d{2})(\d{2})_v\d+\.cdf$")
+
+
+def _no_records(
+    array: xr.DataArray, path: Path, inside: TimeRange, directory: str
+) -> MissingUnit | None:
+    match = _DAY_IN_NAME.search(path.name)
+    if match is None:
+        return None
+    label = "-".join(match.groups())
+    window = day(label)
+    start = max(window.start, inside.start)
+    stop = min(window.stop, inside.stop)
+    times = array["time"].values
+    lower = np.datetime64(start.replace(tzinfo=None), "ns")
+    upper = np.datetime64(stop.replace(tzinfo=None), "ns")
+    if np.any((times >= lower) & (times < upper)):
+        return None
+    return MissingUnit(TimeRange(start, stop), "no_records", f"{directory}/{label[:4]}/{path.name}")
+
+
+def _empty_array(schema: VariableSchema, esa: bool) -> xr.DataArray:
     import xarray as xr
 
     times = np.array([], dtype="datetime64[ns]")
     if schema.dims == ("time",):
-        return xr.DataArray(np.empty(0), dims=("time",), coords={"time": times})
-    if "component" in schema.dims:
-        return xr.DataArray(
+        array = xr.DataArray(np.empty(0), dims=("time",), coords={"time": times})
+    elif "component" in schema.dims:
+        array = xr.DataArray(
             np.empty((0, 3)),
             dims=("time", "component"),
             coords={"time": times, "component": ["x", "y", "z"]},
         )
-    return xr.DataArray(
-        np.empty((0, 0)),
-        dims=("time", "energy_bin"),
-        coords={
-            "time": times,
-            "energy_bin": np.arange(0),
-            "energy": (("time", "energy_bin"), np.empty((0, 0)), {"units": "eV"}),
-        },
-    )
+    else:
+        array = xr.DataArray(
+            np.empty((0, 0)),
+            dims=("time", "energy_bin"),
+            coords={
+                "time": times,
+                "energy_bin": np.arange(0),
+                "energy": (("time", "energy_bin"), np.empty((0, 0)), {"units": "eV"}),
+            },
+        )
+    if esa:
+        array = array.assign_coords({INTEGRATION_COORD: ("time", np.empty(0), {"units": "s"})})
+    if schema.quality is not None:
+        array = array.assign_coords({schema.quality: ("time", np.empty(0))})
+    return array
 
 
 def _read_guide(*, title: str, language: str = "ja") -> GuidePage:

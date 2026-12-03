@@ -72,7 +72,8 @@ def schema_reference_markdown(
             "このページはSOPRANのスキーマ定義（`InstrumentSchema`）から自動生成しています。",
             "手で編集せず、コードのスキーマを変えてから",
             "`python -m sopran.schema_docs docs/ja/reference/schemas.md`で作り直してください。",
-            "列は変数名、次元、単位、データ型、座標系、別名、説明です。",
+            "列は変数名、次元、単位、データ型、座標系、時刻（時刻系・時刻の位置・積分時間）、",
+            "品質フラグの座標、別名、説明です。",
             "",
         ]
     elif language == "en":
@@ -82,7 +83,8 @@ def schema_reference_markdown(
             "This page is generated from the SOPRAN schema definitions (`InstrumentSchema`).",
             "Do not edit it by hand: change the schema in code, then regenerate it with",
             "`python -m sopran.schema_docs --language en docs/en/reference/schemas.md`.",
-            "The columns are the variable name, dimensions, units, data type, frame,",
+            "The columns are the variable name, dimensions, units, data type, frame, time",
+            "(time scale, time reference and integration time), quality-flag coordinate,",
             "aliases, and description.",
             "",
         ]

@@ -9,9 +9,10 @@ from typing import Any, Literal, cast
 
 import numpy as np
 
+from sopran.core.availability import Availability
 from sopran.core.data import SopranArray
 from sopran.core.errors import BackendError
-from sopran.core.schema import VariableSchema
+from sopran.core.schema import InstrumentSchema, VariableSchema
 from sopran.core.time import TimeRange, spice_utc_string
 from sopran.frames import spice_kernel_context
 from sopran.missions.kaguya.schema import (
@@ -38,6 +39,7 @@ def lmag_position(data: Any) -> SopranArray:
         time=_require_time(data),
         schema=schema,
         files=data.files,
+        availability=getattr(data, "availability", None),
         xr=array,
     )
 
@@ -57,6 +59,7 @@ def lmag_position_gse(data: Any) -> SopranArray:
         time=_require_time(data),
         schema=schema,
         files=data.files,
+        availability=getattr(data, "availability", None),
         xr=array,
     )
 
@@ -81,6 +84,7 @@ def lmag_radial_distance(data: Any) -> SopranArray:
         time=_require_time(data),
         schema=schema,
         files=data.files,
+        availability=getattr(data, "availability", None),
         xr=array,
     )
 
@@ -110,6 +114,7 @@ def lmag_altitude(
         time=_require_time(data),
         schema=schema,
         files=data.files,
+        availability=getattr(data, "availability", None),
         xr=array,
     )
 
@@ -136,6 +141,7 @@ def lmag_subpoint(data: Any) -> SopranArray:
         time=_require_time(data),
         schema=schema,
         files=data.files,
+        availability=getattr(data, "availability", None),
         xr=array,
     )
 
@@ -208,6 +214,7 @@ def lmag_sza(
         time=_require_time(data),
         schema=schema,
         files=data.files,
+        availability=getattr(data, "availability", None),
         xr=array,
     )
 
@@ -246,6 +253,7 @@ def lmag_magnetic_connection(
         rows=tuple(rows),
         time=_require_time(data),
         files=data.files,
+        availability=getattr(data, "availability", None),
         radius_km=float(radius_km),
         direction=direction,
     )
@@ -258,6 +266,8 @@ class KaguyaMagneticConnectionData:
     files: tuple[Path, ...] = ()
     radius_km: float = MOON_MEAN_RADIUS_KM
     direction: ConnectionDirection = "both"
+    #: Days of the request without LMAG data, with reasons.
+    availability: Availability | None = None
 
     def to_polars(self) -> Any:
         import polars as pl
@@ -284,19 +294,18 @@ class KaguyaMagneticConnectionData:
             for column in frame.columns
             if column != "time"
         }
-        return xr.Dataset(
-            data_vars=data_vars,
-            coords={"time": time_values},
-            attrs={
-                "mission": "kaguya",
-                "instrument": "lmag",
-                "product": "magnetic_connection",
-                "radius_km": self.radius_km,
-                "direction": self.direction,
-                "field_model": "straight_local_field_line",
-                "surface": "sphere",
-            },
-        )
+        attrs: dict[str, Any] = {
+            "mission": "kaguya",
+            "instrument": "lmag",
+            "product": "magnetic_connection",
+            "radius_km": self.radius_km,
+            "direction": self.direction,
+            "field_model": "straight_local_field_line",
+            "surface": "sphere",
+        }
+        if self.availability is not None and not self.availability.complete:
+            attrs["availability"] = self.availability.summary()
+        return xr.Dataset(data_vars=data_vars, coords={"time": time_values}, attrs=attrs)
 
     def resample_like(
         self,
@@ -495,12 +504,20 @@ def array_from_polars(
     )
 
 
+# LMAG product version of the public TS files that orbit/connection caches derive from.
+DEFAULT_LMAG_VERSION = "1.0"
+
+
 def connection_variant_id(
     *,
     radius_km: float,
     direction: ConnectionDirection,
+    lmag_version: str = DEFAULT_LMAG_VERSION,
 ) -> str:
-    return f"sphere_r{_number_token(radius_km)}_moon_me_{direction}_v1"
+    return (
+        f"sphere_r{_number_token(radius_km)}_moon_me_{direction}_v1"
+        f"{_lmag_version_suffix(lmag_version)}"
+    )
 
 
 def orbit_variant_id(
@@ -512,6 +529,34 @@ def orbit_variant_id(
     context: Any | None = None,
     backend: str | None = None,
     spice_kernels: tuple[str | Path, ...] = (),
+    lmag_version: str = DEFAULT_LMAG_VERSION,
+) -> str:
+    """Store variant of an orbit product: the settings that change it and the LMAG version.
+
+    ``frame`` transforms are applied after the cache, so the ID of position vectors
+    carries only the LMAG product version.
+    """
+
+    return _orbit_variant_base(
+        name,
+        radius_km=radius_km,
+        sun_vector=sun_vector,
+        sun_frame=sun_frame,
+        context=context,
+        backend=backend,
+        spice_kernels=spice_kernels,
+    ) + _lmag_version_suffix(lmag_version)
+
+
+def _orbit_variant_base(
+    name: str,
+    *,
+    radius_km: float,
+    sun_vector: Any | None,
+    sun_frame: str,
+    context: Any | None,
+    backend: str | None,
+    spice_kernels: tuple[str | Path, ...],
 ) -> str:
     if name == "position":
         return "lmag_moon_me_v1"
@@ -538,6 +583,10 @@ def orbit_variant_id(
     raise ValueError(f"Unknown orbit product: {name}")
 
 
+def _lmag_version_suffix(version: str) -> str:
+    return f"_lmag{_frame_token(version)}"
+
+
 def variant_metadata(
     *,
     radius_km: float = MOON_MEAN_RADIUS_KM,
@@ -547,9 +596,11 @@ def variant_metadata(
     context: Any | None = None,
     backend: str | None = None,
     spice_kernels: tuple[str | Path, ...] = (),
+    lmag_version: str = DEFAULT_LMAG_VERSION,
 ) -> dict[str, Any]:
     metadata: dict[str, Any] = {
         "source": "kaguya.lmag.public",
+        "lmag_version": lmag_version,
         "frame": "MOON_ME",
         "surface": "sphere",
         "radius_km": float(radius_km),
@@ -1044,5 +1095,5 @@ def _require_time(data: Any) -> TimeRange:
     return cast(TimeRange, data.time)
 
 
-def connection_schema() -> Any:
+def connection_schema() -> InstrumentSchema:
     return KAGUYA_LMAG_CONNECTION_SCHEMA

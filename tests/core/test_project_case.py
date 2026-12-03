@@ -8,9 +8,9 @@ import xarray as xr
 
 import sopran as spn
 from sopran import Store
+from sopran.core.archive import ArchiveFiles
 from sopran.core.data import SopranArray
 from sopran.missions.kaguya.data import KaguyaESA1Data
-from sopran.missions.kaguya.files import KaguyaFileSource
 
 
 def test_project_case_reads_defaults_and_exposes_moon_context(tmp_path) -> None:
@@ -41,28 +41,24 @@ lon_domain = "0_360"
     assert case.frame == "SSE"
     assert case.cache is True
     assert case.region == spn.Region(lon=(350.0, 10.0), lat=(-5.0, 5.0), body="moon")
-    assert plan.body == "moon"
-    assert plan.product == "dem"
+    assert plan.dataset_id == "moon.dem"
     assert plan.parameters["source"] == "kaguya.tc.dem"
     assert plan.parameters["region"] == case.region
 
 
-def test_project_case_kaguya_inherits_project_download_default(tmp_path) -> None:
-    class FakeSource(KaguyaFileSource):
-        def __init__(self, root):
-            self.root = root
-            self.downloaded = []
+def test_project_case_kaguya_inherits_project_download_default(tmp_path, monkeypatch) -> None:
+    retrieved = []
 
-        def local_path(self, remote_file):
-            return self.root / remote_file
+    def fetch(self, relative, *, download, **kwargs):
+        from sopran.core.archive import FileResult
 
-        def download(self, remote_file, *, overwrite=False):
-            self.downloaded.append((remote_file, overwrite))
-            path = self.local_path(remote_file)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(b"downloaded")
-            return path
+        retrieved.append((relative, download))
+        path = self.path(relative)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"downloaded")
+        return FileResult(relative, path)
 
+    monkeypatch.setattr(ArchiveFiles, "resolve", fetch)
     project_root = tmp_path / "project"
     project_root.mkdir()
     (project_root / "sopran.toml").write_text(
@@ -76,14 +72,12 @@ stop = "2008-02-02T00:00:00"
 """.strip(),
         encoding="utf-8",
     )
-    source = FakeSource(tmp_path / "raw")
     case = spn.Project(project_root, store=Store(tmp_path / "store")).case("wake")
-    case.kaguya.source = source
 
-    data = case.kaguya.esa1.load()
+    data = case.kaguya.esa1.load(calibration=None)
 
-    assert data.files == (source.local_path(source.downloaded[0][0]),)
-    assert source.downloaded[0][1] is True
+    assert data.files == (case.kaguya.archive.pds3.path(retrieved[0][0]),)
+    assert retrieved[0][1] == "always"
 
 
 def test_project_case_supplies_region_and_time_to_moon_surface_plans(tmp_path) -> None:
@@ -426,3 +420,33 @@ def test_project_save_records_loaded_object_source_metadata(tmp_path) -> None:
     assert metadata["source_metadata"]["schema"] == resampled.metadata["schema"]
     assert metadata["source_metadata"]["operations"] == resampled.metadata["operations"]
     assert metadata["source_metadata"]["time_range"] == resampled.metadata["time_range"]
+
+
+def test_case_keeps_its_analysis_conditions_but_session_sets_execution_policy(tmp_path) -> None:
+    project_root = tmp_path / "project"
+    project_root.mkdir()
+    (project_root / "sopran.toml").write_text(
+        """
+[cases.wake]
+start = "2008-02-01T00:00:00"
+stop = "2008-02-02T00:00:00"
+frame = "MOON_ME"
+cache = true
+
+[cases.wake.context]
+backend_pace = "python"
+""".strip(),
+        encoding="utf-8",
+    )
+    project = spn.Project(project_root, store=Store(tmp_path / "store"))
+
+    with spn.config.using(frame="SSE", cache=False, backends={"pace": "rust"}):
+        view = project.case("wake").view
+
+    assert view.frame == "MOON_ME"
+    assert view.cache is False
+    assert view.context.backends["pace"] == "rust"
+
+    plain = project.case("wake").view
+    assert plain.cache is True
+    assert plain.context.backends["pace"] == "python"

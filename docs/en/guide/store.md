@@ -12,7 +12,7 @@ store = spn.Store("/path/to/sopran_data")
 
 | Layer | Contents | Created by |
 |---|---|---|
-| `raw` | Source files from providers, with provider names and directory structure unchanged | Downloads |
+| `raw` | Source files from providers, under `raw/<mission>/<provider>/` with provider names and directory structure unchanged | Downloads |
 | `normalized` | Standard instrument quantities (counts, energy flux, magnetic field, …) as Parquet | Pipeline, `write_parquet` |
 | `features` | Quantities derived by SOPRAN (orbit geometry, pitch-angle spectra, data availability summaries, …) | Caches, `write_parquet` |
 | `models` | Calibration and model-fit results | Experimental APIs, `write_parquet` |
@@ -66,7 +66,7 @@ frame = lazy.filter(...).collect()
 | Read completed shards | `record.scan()` |
 | Inspect shard status | `record.shards(status="failed")`, `record.failed_shards()` |
 | Verify shard checksums | `record.verify_checksums()`, `record.verify_shards()` |
-| Verify including input source files | `store.verify_dataset(dataset_id, layer=...)` |
+| Verify including input source files inside the Store | `store.verify_dataset(dataset_id, layer=...)` |
 | Rebuild the catalog from sidecars | `record.rebuild_catalog()`, `store.rebuild()` |
 
 ## Research-topic databases

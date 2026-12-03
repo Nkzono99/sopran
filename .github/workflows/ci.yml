@@ -48,3 +48,21 @@ jobs:
 
       - name: Type check
         run: python -m mypy src
+
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # PyO3 links the Rust unit tests against this interpreter.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Check Rust formatting
+        run: cargo fmt --all --check
+
+      - name: Run Rust tests
+        run: cargo test -p sopran-native

@@ -15,7 +15,7 @@ decode.
   gain/mode flags, power spectral-density endpoints, and endpoint-level Store
   cache.
 - Local raw cache lookup and missing-file downloads under
-  `Store.raw_path("kaguya", "pds3")`.
+  `Store.raw_path("kaguya", "darts-pds3")`.
 - PACE FOV / INFO calibration table readers and `load_calibration()`.
 - PACE typed data objects with `to_xarray()`, `to_polars()`, and
   `write_parquet()`.
@@ -27,7 +27,7 @@ decode.
 Keep provider paths under the raw KAGUYA PDS3 root:
 
 ```text
-raw/kaguya/pds3/
+raw/kaguya/darts-pds3/
   sln-l-pace-3-pbf1-v3.0/YYYYMMDD/data/IPACE_PBF1_YYMMDD_<ESA1|ESA2|IMA|IEA>_V003.dat.gz
   sln-l-lmag-3-mag-ts-v1.0/nominal/YYYYMMDD/data/MAG_TSYYYYMMDD.dat
   sln-l-lrs-5-npw-spectrum-v1.0/YYYYMMDD/data/LRS_NPW_V010_YYYYMMDD.cdf
@@ -37,7 +37,7 @@ raw/kaguya/pds3/
 WFC CDFs are 2-hour slots, so an odd-hour window such as 01:00-01:30 still
 plans the preceding 00:00 file.
 
-Use `kg.ima.select(day).remote_files()` to inspect expected public archive
+Use `kg.ima.provider_paths(time)` to inspect expected public archive
 paths before downloading or copying data into the store.
 
 LMAG can be loaded either as a typed instrument object or through the normalized

@@ -8,7 +8,9 @@ from sopran.maps.raster import RasterLayer, read_geotiff
 from .sources import SURFACE_SOURCE_INFO, canonical_source_id
 
 
-def load_dem_raster(endpoint: Any, plan: Any, data_path: Path) -> RasterLayer:
+def load_dem_raster(
+    endpoint: Any, plan: Any, data_path: Path, *, frame: str, metadata: dict[str, Any]
+) -> RasterLayer:
     source = str(plan.parameters.get("source", endpoint.default_source or ""))
     return read_geotiff(
         data_path,
@@ -20,7 +22,8 @@ def load_dem_raster(endpoint: Any, plan: Any, data_path: Path) -> RasterLayer:
         source_scale=optional_source_scale(source),
         source_offset=optional_source_offset(source),
         region=plan.parameters.get("region"),
-        metadata=plan.to_metadata()["parameters"],
+        frame=frame,
+        metadata=metadata,
     )
 
 

@@ -42,7 +42,7 @@ NPW has one file per day and WFC one file per two hours. A range starting at an 
 still reads the preceding 00:00 WFC file.
 
 ```text
-raw/kaguya/pds3/
+raw/kaguya/darts-pds3/
   sln-l-lrs-5-npw-spectrum-v1.0/YYYYMMDD/data/LRS_NPW_V010_YYYYMMDD.cdf
   sln-l-lrs-4-wfc-spectrum-v1.0/YYYYMMDD/data/LRS_WFC_V010_YYYYMMDDhhmmss.cdf
 ```
@@ -52,6 +52,7 @@ raw/kaguya/pds3/
 LRS endpoints save what they read to the Store with `cache="use"` (default).
 Raw NPW and WFC spectra go to the `normalized` layer; gain, field level, power spectral density, and modes go to `features`.
 Reading the same period again does not reread the CDF. Results loaded with `missing="empty"` or `"warn"` while source files were missing are not saved.
+The cache is separated by NPW or WFC and by LRS version (for example `wfc_v010`).
 
 ## Corrections and missing values
 

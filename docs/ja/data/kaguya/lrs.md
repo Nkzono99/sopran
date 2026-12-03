@@ -42,7 +42,7 @@ NPWは1日1ファイル、WFCは2時間ごとのファイルです。01:00〜01:
 直前の00:00のWFCファイルを読みます。
 
 ```text
-raw/kaguya/pds3/
+raw/kaguya/darts-pds3/
   sln-l-lrs-5-npw-spectrum-v1.0/YYYYMMDD/data/LRS_NPW_V010_YYYYMMDD.cdf
   sln-l-lrs-4-wfc-spectrum-v1.0/YYYYMMDD/data/LRS_WFC_V010_YYYYMMDDhhmmss.cdf
 ```
@@ -52,6 +52,7 @@ raw/kaguya/pds3/
 LRSのエンドポイントは`cache="use"`（既定）で、読んだ結果をStoreに保存します。
 NPWとWFCの生スペクトルは`normalized`層、ゲイン・電場強度・パワースペクトル密度・モードは`features`層です。
 同じ期間を次に読むときはCDFを読み直しません。元ファイルが欠けて`missing="empty"`や`"warn"`で読んだ結果は保存しません。
+保存先はNPW・WFCの種類とLRSの版で分けます（例：`wfc_v010`）。
 
 ## 補正と欠測の扱い
 

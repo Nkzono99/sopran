@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import cached_property
 from pathlib import Path
 from typing import Any, Literal, SupportsFloat
 
+from sopran.core.availability import Availability
 from sopran.core.data import (
     DEFAULT_MAX_POLARS_ROWS,
     PolarsLayout,
@@ -16,13 +17,18 @@ from sopran.core.data import (
     _metadata_with_operations,
     ensure_polars_row_limit,
 )
-from sopran.core.errors import DatasetNotFoundError
+from sopran.core.errors import BackendError, DatasetNotFoundError
 from sopran.core.pages import InfoPage
 from sopran.core.schema import InstrumentSchema, VariableSchema
 from sopran.core.store import DatasetRecord, Store, remove_shard_files
 from sopran.core.time import TimeRange, _filter_polars_time, period
+from sopran.missions.kaguya.archive import Retrieval, availability_is_final
+from sopran.missions.kaguya.cache import dataset_source_paths, input_identities
 from sopran.missions.kaguya.magnetic_geometry import GEOMETRY_POLICY
 from sopran.missions.kaguya.pace import (
+    PACE_DEFAULT_EFFICIENCY,
+    SENSOR_IDS,
+    PaceBackend,
     PaceCalibration,
     PaceData,
     pace_count_energy_look,
@@ -36,10 +42,11 @@ from sopran.missions.kaguya.pitch import (
 )
 from sopran.missions.kaguya.schema import kaguya_pace_schema
 
+# Optional packages of these readers come with the kaguya extra.
+_KAGUYA_EXTRA_HINT = 'Install it with: pip install "sopran[kaguya]"'
 PitchCacheMode = Literal["use", "refresh", "never"]
-# Uniform detector efficiency, as in SPEDAS kgy_esa{1,2}_get3d.pro
-# ("eff = replicate(0.6, ...) ;- to be replaced by eff tbl").
-PACE_DEFAULT_EFFICIENCY = 0.6
+# Bump when the pitch-spectrum variant payload changes meaning.
+PITCH_CACHE_VARIANT_PREFIX = "v3"
 
 
 @dataclass(frozen=True)
@@ -58,6 +65,26 @@ class KaguyaPaceData:
     calibration: PaceCalibration | None = None
     store: Store | None = None
     missing_reason: str | None = None
+    # PBF decoder choice passed to read_pace_pbf; None follows spn.config, else auto.
+    backend: PaceBackend | None = None
+    # PACE PBF product version (e.g. "003"); part of the pitch-spectrum cache key.
+    product_version: str | None = None
+    retrieval: Retrieval | None = None
+
+    def _variable(self, name: str, array: Any, *, times: Any = None) -> SopranArray:
+        availability = (
+            self.retrieval.availability(array["time"].values if times is None else times)
+            if self.retrieval is not None
+            else Availability(self.time)
+        )
+        return SopranArray(
+            name,
+            self.time,
+            self.instrument_schema.variable(name),
+            self.files,
+            xr=array,
+            availability=availability,
+        )
 
     @cached_property
     def instrument_schema(self) -> Any:
@@ -79,13 +106,7 @@ class KaguyaPaceData:
 
     @cached_property
     def energy_flux(self) -> SopranArray:
-        return SopranArray(
-            name="energy_flux",
-            time=self.time,
-            schema=self.instrument_schema.variable("energy_flux"),
-            files=self.files,
-            xr=self.to_xarray()["energy_flux"],
-        )
+        return self._variable("energy_flux", self.to_xarray()["energy_flux"])
 
     @property
     def eflux(self) -> SopranArray:
@@ -93,39 +114,22 @@ class KaguyaPaceData:
 
     @cached_property
     def counts(self) -> SopranArray:
-        return SopranArray(
-            name="counts",
-            time=self.time,
-            schema=self.instrument_schema.variable("counts"),
-            files=self.files,
-            xr=self.to_xarray()["counts"],
-        )
+        return self._variable("counts", self.to_xarray()["counts"])
 
     @cached_property
     def energy(self) -> SopranArray:
-        return SopranArray(
-            name="energy",
-            time=self.time,
-            schema=self.instrument_schema.variable("energy"),
-            files=self.files,
-            xr=self.to_xarray()["energy"],
-        )
+        data = self.to_xarray()
+        return self._variable("energy", data["energy"], times=data["time"].values)
 
     @cached_property
     def quality(self) -> SopranArray:
-        return SopranArray(
-            name="quality",
-            time=self.time,
-            schema=self.instrument_schema.variable("quality"),
-            files=self.files,
-            xr=self.to_xarray()["quality"],
-        )
+        return self._variable("quality", self.to_xarray()["quality"])
 
     @cached_property
     def pace(self) -> PaceData | None:
         if not self.files:
             return None
-        return read_pace_pbf(self.files)
+        return read_pace_pbf(self.files, backend=self.backend)
 
     def ion_distribution(
         self,
@@ -169,7 +173,7 @@ class KaguyaPaceData:
             import numpy as np
             import xarray as xr
         except ImportError as exc:
-            raise RuntimeError("xarray is required for to_xarray()") from exc
+            raise BackendError(f"xarray is required for to_xarray(). {_KAGUYA_EXTRA_HINT}") from exc
 
         if self.pace is not None:
             return self._pace_to_xarray(np, xr, self.pace)
@@ -189,7 +193,7 @@ class KaguyaPaceData:
             import numpy as np
             import polars as pl
         except ImportError as exc:
-            raise RuntimeError("polars is required for to_polars()") from exc
+            raise BackendError(f"polars is required for to_polars(). {_KAGUYA_EXTRA_HINT}") from exc
 
         if reduce_look not in (None, "sum"):
             raise ValueError("reduce_look must be None or 'sum'")
@@ -285,46 +289,37 @@ class KaguyaPaceData:
 
         _validate_pitch_cache(cache)
         target_store = store or self.store
-        resolved_dataset_id = dataset_id
-        resolved_variant_id = variant_id
-        variant_metadata: dict[str, Any] | None = None
+        target: PitchCacheTarget | None = None
         if cache != "never":
             if target_store is None:
                 raise TypeError("pitch_angle_spectrum(cache=...) requires store=...")
-            resolved_dataset_id = _pitch_angle_spectrum_dataset_id(
+            target = pitch_angle_spectrum_cache_target(
                 self.instrument,
                 value=value,
-                dataset_id=dataset_id,
-            )
-            resolved_variant_id = _pitch_angle_spectrum_variant_id(
-                value=value,
                 magnetic_field=magnetic_field,
                 pitch_bins=pitch_bins,
                 look_frame=look_frame,
                 magnetic_frame=magnetic_frame,
                 min_look_bins=min_look_bins,
                 count_correction=count_correction,
+                calibration=self.calibration,
+                product_version=self.product_version,
+                source_files=self.files,
+                dataset_id=dataset_id,
                 variant_id=variant_id,
             )
-            variant_metadata = _pitch_angle_spectrum_variant_metadata(
-                value=value,
-                magnetic_field=magnetic_field,
-                pitch_bins=pitch_bins,
-                look_frame=look_frame,
-                magnetic_frame=magnetic_frame,
-                min_look_bins=min_look_bins,
-                count_correction=count_correction,
-            )
             if cache == "use":
-                cached = _read_pitch_angle_spectrum_store(
+                cached = read_pitch_angle_spectrum_cache(
                     target_store,
-                    dataset_id=resolved_dataset_id,
+                    target,
                     layer=layer,
-                    variant_id=resolved_variant_id,
                     time=self.time,
-                    expected_variant=variant_metadata,
                 )
                 if cached is not None:
+                    if self.retrieval is not None:
+                        return replace(
+                            cached, availability=self.retrieval.availability(cached.xr.time.values)
+                        )
                     return cached
 
         product = build_pitch_angle_spectrum(
@@ -343,35 +338,42 @@ class KaguyaPaceData:
             ),
             frame_context=frame_context,
         )
-        if cache != "never" and target_store is not None and self.missing_reason is None:
-            if (
-                resolved_dataset_id is None
-                or resolved_variant_id is None
-                or variant_metadata is None
-            ):
+        availability = (
+            self.retrieval.availability(product.to_xarray().time.values)
+            if self.retrieval is not None
+            else Availability(self.time)
+        )
+        product = replace(product, availability=availability)
+        if (
+            cache != "never"
+            and target_store is not None
+            and self.missing_reason is None
+            and availability_is_final(availability)
+        ):
+            if target is None:
                 raise RuntimeError("pitch_angle_spectrum cache target was not resolved")
             exists = _pitch_angle_spectrum_store_exists(
                 target_store,
-                dataset_id=resolved_dataset_id,
+                dataset_id=target.dataset_id,
                 layer=layer,
-                variant_id=resolved_variant_id,
+                variant_id=target.variant_id,
             )
             policy_matches = exists and _pitch_angle_spectrum_store_policy_matches(
                 target_store,
-                dataset_id=resolved_dataset_id,
+                dataset_id=target.dataset_id,
                 layer=layer,
-                variant_id=resolved_variant_id,
-                expected_variant=variant_metadata,
+                variant_id=target.variant_id,
+                expected_variant=target.variant,
             )
             _write_pitch_angle_spectrum_store(
                 product,
                 target_store,
                 instrument=self.instrument,
                 value=value,
-                dataset_id=resolved_dataset_id,
+                dataset_id=target.dataset_id,
                 layer=layer,
-                variant_id=resolved_variant_id,
-                variant=variant_metadata or {},
+                variant_id=target.variant_id,
+                variant=target.variant,
                 overwrite=cache == "refresh" or (exists and not policy_matches),
                 append=cache == "use" and exists and policy_matches,
                 replace_existing=exists and (cache == "refresh" or not policy_matches),
@@ -383,14 +385,12 @@ class KaguyaPaceData:
             import numpy as np
             import xarray as xr
         except ImportError as exc:
-            raise RuntimeError("xarray is required for to_energy_flux()") from exc
+            raise BackendError(
+                f"xarray is required for to_energy_flux(). {_KAGUYA_EXTRA_HINT}"
+            ) from exc
 
-        return SopranArray(
-            name="energy_flux",
-            time=self.time,
-            schema=self.instrument_schema.variable("energy_flux"),
-            files=self.files,
-            xr=self._energy_flux_array(np, xr, efficiency=efficiency, require=True),
+        return self._variable(
+            "energy_flux", self._energy_flux_array(np, xr, efficiency=efficiency, require=True)
         )
 
     def write_parquet(
@@ -1181,30 +1181,31 @@ def _pitch_angle_spectrum_obsolete_shards(
     return tuple(paths)
 
 
-def _read_pitch_angle_spectrum_store(
+def read_pitch_angle_spectrum_cache(
     store: Store,
+    target: PitchCacheTarget,
     *,
-    dataset_id: str,
     layer: str,
-    variant_id: str,
     time: TimeRange,
-    expected_variant: dict[str, Any],
 ) -> SopranArray | None:
+    """Return the cached spectrum of ``target`` covering ``time``, else ``None``."""
+
     try:
-        record = store.dataset(dataset_id, layer=layer, variant_id=variant_id)
+        record = store.dataset(target.dataset_id, layer=layer, variant_id=target.variant_id)
     except DatasetNotFoundError:
         return None
-    if not _pitch_angle_spectrum_record_variant_matches(record, expected_variant):
+    if not _pitch_angle_spectrum_record_variant_matches(record, target.variant):
         return None
     if not _record_covers_time(record, time):
         return None
-    frame = _filter_polars_time(record.scan(dataset_id=dataset_id).collect(), time)
+    frame = _filter_polars_time(record.scan(dataset_id=target.dataset_id).collect(), time)
     if frame.is_empty():
         return None
     return _pitch_angle_spectrum_from_polars(
         frame,
         manifest=record.manifest(),
         time=time,
+        files=dataset_source_paths(store, record),
     )
 
 
@@ -1250,12 +1251,15 @@ def _pitch_angle_spectrum_from_polars(
     *,
     manifest: dict[str, Any],
     time: TimeRange,
+    files: tuple[Path, ...],
 ) -> SopranArray:
     try:
         import numpy as np
         import xarray as xr
     except ImportError as exc:
-        raise RuntimeError("xarray is required for cached pitch_angle_spectrum") from exc
+        raise BackendError(
+            f"xarray is required for cached pitch_angle_spectrum. {_KAGUYA_EXTRA_HINT}"
+        ) from exc
 
     value_column = "pitch_angle_spectrum"
     required = {"time", "energy", "pitch_angle", value_column}
@@ -1353,7 +1357,8 @@ def _pitch_angle_spectrum_from_polars(
         coords["pace_data_type"] = ("time", data_type_values)
     for name, metadata in record_metadata.items():
         coords[name] = (
-            "time", metadata if name == "record_duration_seconds" else metadata.astype(np.int64)
+            "time",
+            metadata if name == "record_duration_seconds" else metadata.astype(np.int64),
         )
     attrs: dict[str, Any] = {"units": units, "value": value}
     for name in (
@@ -1368,6 +1373,8 @@ def _pitch_angle_spectrum_from_polars(
         "excluded_pace_data_modes",
         "source_sensors",
         "energy_alignment",
+        "backend",
+        "pace_backend",
     ):
         if name in operation_parameters:
             attrs[name] = operation_parameters[name]
@@ -1379,9 +1386,7 @@ def _pitch_angle_spectrum_from_polars(
         attrs=attrs,
     )
     for name in record_metadata:
-        array.coords[name].attrs.update(
-            units="s" if name == "record_duration_seconds" else "1"
-        )
+        array.coords[name].attrs.update(units="s" if name == "record_duration_seconds" else "1")
     if has_energy_values:
         array.coords["energy_eV"].attrs.update({"units": "eV", "long_name": "energy"})
     if has_exposure:
@@ -1419,7 +1424,7 @@ def _pitch_angle_spectrum_from_polars(
         name=value_column,
         time=time,
         schema=schema,
-        files=tuple(Path(path) for path in manifest.get("source_files") or ()),
+        files=files,
         operations=operations,
         xr=array,
     )
@@ -1486,7 +1491,17 @@ def _pitch_angle_spectrum_dataset_id(
     return f"kaguya.{instrument.lower()}.{_pitch_angle_spectrum_product(value)}"
 
 
-def _pitch_angle_spectrum_variant_id(
+@dataclass(frozen=True)
+class PitchCacheTarget:
+    """Store dataset, variant ID and variant settings of one cached pitch spectrum."""
+
+    dataset_id: str
+    variant_id: str
+    variant: dict[str, Any]
+
+
+def pitch_angle_spectrum_cache_target(
+    instrument: str,
     *,
     value: str,
     magnetic_field: Any,
@@ -1495,38 +1510,22 @@ def _pitch_angle_spectrum_variant_id(
     magnetic_frame: str | None,
     min_look_bins: int,
     count_correction: CountCorrection,
-    variant_id: str | None,
-) -> str:
-    if variant_id is not None:
-        return variant_id
-    payload = {
-        "value": value,
-        "magnetic_field": _cache_fingerprint(magnetic_field),
-        "pitch_bins": _cache_fingerprint(pitch_bins),
-        "look_frame": look_frame,
-        "magnetic_frame": magnetic_frame,
-        "min_look_bins": min_look_bins,
-        "count_correction": count_correction,
-        "pace_data_mode_policy": PACE_PITCH_DATA_MODE_POLICY,
-        "geometry_policy": GEOMETRY_POLICY,
-    }
-    digest = hashlib.sha1(
-        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()[:16]
-    return f"v2_{digest}"
+    calibration: PaceCalibration | None,
+    product_version: str | None,
+    source_files: tuple[Path, ...] = (),
+    dataset_id: str | None = None,
+    variant_id: str | None = None,
+) -> PitchCacheTarget:
+    """Resolve the cache target from every setting that changes the spectrum.
 
+    The variant holds the binning options, the magnetic-field input, the PACE
+    calibration tables of ``instrument`` (content hash), the detector efficiency,
+    the PBF product version and the record/geometry policies. Without an explicit
+    ``variant_id`` the ID is a hash of that variant, so different settings never
+    share one Store entry.
+    """
 
-def _pitch_angle_spectrum_variant_metadata(
-    *,
-    value: str,
-    magnetic_field: Any,
-    pitch_bins: Any,
-    look_frame: str,
-    magnetic_frame: str | None,
-    min_look_bins: int,
-    count_correction: CountCorrection,
-) -> dict[str, Any]:
-    return {
+    variant: dict[str, Any] = {
         "value": value,
         "magnetic_field": _cache_fingerprint(magnetic_field),
         "pitch_bins": _cache_fingerprint(pitch_bins),
@@ -1537,7 +1536,51 @@ def _pitch_angle_spectrum_variant_metadata(
         "pace_data_mode_policy": PACE_PITCH_DATA_MODE_POLICY,
         "geometry_policy": GEOMETRY_POLICY,
         "excluded_pace_data_modes": [],
+        "calibration": pace_calibration_fingerprint(calibration, instrument),
+        "efficiency": PACE_DEFAULT_EFFICIENCY,
+        "pace_product_version": product_version,
+        "source_files": input_identities(source_files),
     }
+    if variant_id is None:
+        digest = hashlib.sha1(
+            json.dumps(variant, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()[:16]
+        variant_id = f"{PITCH_CACHE_VARIANT_PREFIX}_{digest}"
+    return PitchCacheTarget(
+        dataset_id=_pitch_angle_spectrum_dataset_id(
+            instrument,
+            value=value,
+            dataset_id=dataset_id,
+        ),
+        variant_id=variant_id,
+        variant=variant,
+    )
+
+
+def pace_calibration_fingerprint(
+    calibration: PaceCalibration | None,
+    instrument: str,
+) -> dict[str, str | None] | None:
+    """Content hash of the FOV and INFO tables that ``instrument`` uses."""
+
+    if calibration is None:
+        return None
+    import numpy as np
+
+    sensor = SENSOR_IDS[instrument.upper()]
+    fingerprint: dict[str, str | None] = {}
+    for kind, tables in (("fov", calibration.fov), ("info", calibration.info)):
+        table = tables.get(sensor)
+        if table is None:
+            fingerprint[kind] = None
+            continue
+        digest = hashlib.sha1()
+        for name in sorted(table):
+            array = np.ascontiguousarray(np.asarray(table[name]))
+            digest.update(f"{name}:{array.dtype.str}:{array.shape}".encode())
+            digest.update(array.tobytes())
+        fingerprint[kind] = digest.hexdigest()[:16]
+    return fingerprint
 
 
 def _cache_fingerprint(value: Any) -> Any:
@@ -1554,14 +1597,18 @@ def _cache_fingerprint(value: Any) -> Any:
             "values": values,
             "time": _numeric_array_fingerprint(
                 array.coords["time"].values.astype("datetime64[ns]").astype("int64")
-            ) if "time" in array.coords else None,
+            )
+            if "time" in array.coords
+            else None,
             "frame": getattr(getattr(value, "schema", None), "frame", None)
             or array.attrs.get("frame"),
         }
     try:
         import numpy as np
     except ImportError as exc:
-        raise RuntimeError("numpy is required for pitch-angle cache fingerprints") from exc
+        raise BackendError(
+            f"numpy is required for pitch-angle cache fingerprints. {_KAGUYA_EXTRA_HINT}"
+        ) from exc
     array = np.asarray(value)
     if array.dtype.kind not in {"b", "i", "u", "f"}:
         raise TypeError(
@@ -1575,7 +1622,9 @@ def _numeric_array_fingerprint(array: Any) -> dict[str, Any]:
     try:
         import numpy as np
     except ImportError as exc:
-        raise RuntimeError("numpy is required for pitch-angle cache fingerprints") from exc
+        raise BackendError(
+            f"numpy is required for pitch-angle cache fingerprints. {_KAGUYA_EXTRA_HINT}"
+        ) from exc
     values = np.asarray(array)
     digest = hashlib.sha1(
         values.astype(float, copy=False).tobytes()

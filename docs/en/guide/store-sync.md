@@ -39,12 +39,12 @@ sopran-store --data-root /path/to/sopran_data sync-list --raw spice > files.txt
 ## Sharing raw files
 
 Choose which raw files to share and copy them to the lab storage, preserving their paths under the Store's `raw/` directory.
-For KAGUYA PACE calibration tables, copy the files into `raw/kaguya/calibration/pace/` on the share.
+For KAGUYA PACE calibration tables, copy the files into `raw/kaguya/kyoto-u-kaguya-pace-calibration/` on the share.
 
 ```bash
-mkdir -p /mnt/lab/sopran/raw/kaguya/calibration/pace
-rsync -av --delay-updates /path/to/sopran_data/raw/kaguya/calibration/pace/ \
-  /mnt/lab/sopran/raw/kaguya/calibration/pace/
+mkdir -p /mnt/lab/sopran/raw/kaguya/kyoto-u-kaguya-pace-calibration
+rsync -av --delay-updates /path/to/sopran_data/raw/kaguya/kyoto-u-kaguya-pace-calibration/ \
+  /mnt/lab/sopran/raw/kaguya/kyoto-u-kaguya-pace-calibration/
 ```
 
 Keep each file's `.sopran.json` manifest and detached labels alongside it. When a manifest is present,
@@ -55,8 +55,8 @@ Manage access on the storage server. Users specify `shared_raw_root` in their [c
 
 The Store keeps the following rules, so it works as the same datasets even under a different root path.
 
-- **References are relative to the root.** Manifests and catalogs never contain absolute paths. Files outside the Store are recorded
-  only as a checksum and a hint of where they came from; they are never used for lookup.
+- **References are relative to the root.** Manifests and catalogs never contain absolute paths. Input files outside the Store
+  (such as local SPICE kernels) are recorded in the manifest's `external_source_files` by name, sha256, and size only; they are never used for lookup.
 - **Cache IDs come from content.** `variant_id` is derived from settings and inputs (source file checksums, SPICE kernel names, hashes, and sizes).
   The same processing gets the same ID on every machine, so transferred results are reused as is.
 - **Shard sidecars are the source of truth.** Each shard is written to a temporary file and renamed, with `<shard>.sopran.json` next to it.

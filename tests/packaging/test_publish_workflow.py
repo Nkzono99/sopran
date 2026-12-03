@@ -51,6 +51,8 @@ def test_ci_workflow_runs_core_verification_commands() -> None:
     assert "Type check" in workflow
     assert "continue-on-error: true" not in workflow
     assert "python -m mypy src" in workflow
+    assert "cargo fmt --all --check" in workflow
+    assert "cargo test -p sopran-native" in workflow
 
 
 def test_docs_workflow_installs_package_docs_extra_before_build() -> None:

@@ -37,7 +37,9 @@ def test_ldex_view_uses_ordinal_utc_and_keeps_zero_impacts(tmp_path) -> None:
     )
     time = spn.period("2013-10-24T17:43:38", "2013-10-24T17:44:00")
     view = spn.Project(tmp_path, store=store).view(time=time, download="never")
-    result = view.ladee.ldex.load("impact.xml")
+    tables = view.ladee.ldex.load(product="impact.xml")
+    assert tables.availability.complete and len(tables) == 1
+    result = tables[0]
     np.testing.assert_array_equal(result.MASS.values, [0, np.nan])
     assert result.time.values[0] == np.datetime64("2013-10-24T17:43:38.548")
     assert result.MASS.attrs["units"] == "kg"

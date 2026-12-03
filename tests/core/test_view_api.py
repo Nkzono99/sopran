@@ -311,3 +311,24 @@ def test_core_does_not_import_missions_or_bodies_at_runtime() -> None:
             if any(name.startswith(("sopran.missions", "sopran.bodies")) for name in names):
                 violations.append(f"{path.name}:{node.lineno}")
     assert not violations, violations
+
+
+def test_every_registered_source_has_typed_entry_points() -> None:
+    from sopran.core.project import Case, Project
+    from sopran.core.sources import source_names
+    from sopran.core.view import View
+
+    for name in source_names():
+        for owner in (View, Project, Case):
+            assert isinstance(getattr(owner, name, None), property), (owner.__name__, name)
+        assert name in spn.__all__, name
+
+
+def test_view_context_rejects_unknown_download_and_time_scale() -> None:
+    from sopran.core.view import ViewContext
+
+    with pytest.raises(spn.ConfigError, match="download"):
+        ViewContext(download="nevr")
+    with pytest.raises(spn.ConfigError, match="time_scale"):
+        ViewContext(time_scale="banana")
+    assert ViewContext(time_scale="ET").time_scale == "tdb"

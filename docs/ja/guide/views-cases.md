@@ -117,8 +117,8 @@ case.with_time("2008-02-01T03:00", "2008-02-01T04:00")   # View を返す
 case.view                                                # Case と同じ条件の View
 ```
 
-各キーは、Caseの値、セッション設定、Projectの`[defaults]`、ユーザー設定の順に解決します。
-ただし`download`だけは、セッション設定と環境変数（`SOPRAN_OFFLINE`など）がCaseの値より優先します（[設定](configuration.md#優先順位)）。
+解析条件（`frame`・`time_scale`・`quality`・領域）は、Caseの値、セッション設定、Projectの`[defaults]`、ユーザー設定の順に解決します。
+実行方針（`download`・`cache`・バックエンド）は、セッション設定と環境変数（`SOPRAN_OFFLINE`など）がCaseの値より優先します（[設定](configuration.md#優先順位)）。
 `project.case(name, start=..., stop=...)`は、`sopran.toml`に書かずにその場でCaseを作ります。
 
 `project.save_case(name, view)`は`View`の期間・領域・処理条件を`sopran.toml`へ追記し、

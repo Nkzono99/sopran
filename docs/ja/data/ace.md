@@ -27,4 +27,19 @@ MAGが配布する`Magnitude`は、磁場強度の区間平均です。`field.ve
 
 CDFの欠損値はNaNに変換します。MAGの`data_quality`には元の`Q_FLAG`を残します。0は良好、1は姿勢変更とその後の章動、2は不良または欠測です。品質で絞る場合は上の例のように条件を指定します。
 
-選択範囲は各平均区間の開始時刻（UTC）に適用し、指定した終了時刻を含みません。月面・月周回の観測と突き合わせるときは、L1からの伝播時間を別途見積もってください。地球のバウショック到達時刻に換算した太陽風は[OMNI](omni.md)で扱えます。
+## 時刻と取得状況
+
+時刻は各平均区間の開始（UTC）で、MAGは16秒、SWEPAMは64秒の区間です。スキーマの`time_reference`は`interval_start`、`integration_seconds`は16または64です。[CDAWebのマスターCDF](https://spdf.gsfc.nasa.gov/pub/software/cdawlib/0MASTERS/)の`Epoch`は「Time, beginning of interval」です。選択範囲は区間の開始時刻に適用し、指定した終了時刻を含みません。
+
+`plan()`は通信せずに、読む日別ファイルとStoreでの状態（`local`・`shared`・`remote`・`unavailable`）を返します。版番号が手元に無い日は`ac_h0_mfi_20080201_v*.cdf`の形で示し、取得時に配布元の一覧から最新版を選びます。
+
+```python
+field = view.ace.mag.magnetic_field
+print(field.plan())
+data = field.load(missing="warn")
+data.missing          # MissingUnit（日、理由、配布元のパス）
+```
+
+データの無い日は`data.availability`に理由とともに残ります。理由は`not_downloaded`（Storeに無く`download="never"`）、`not_in_archive`（配布元に無い）、`outside_coverage`（MAGは1997-09-02、SWEPAMは1998-02-04より前）、`no_records`（ファイルはあるが指定範囲に記録が無い）です。既定の`missing="empty"`は空の結果を返し、`"warn"`は警告、`"error"`は`DatasetNotFoundError`を出します。
+
+月面・月周回の観測と突き合わせるときは、L1からの伝播時間を別途見積もってください。地球のバウショック到達時刻に換算した太陽風は[OMNI](omni.md)で扱えます。

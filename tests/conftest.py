@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from sopran.missions.kaguya import files as kaguya_files
+from sopran.core import archive
 from sopran.missions.kaguya.pace import PACE_CALIBRATION_BASE_URL
 
 _LOOPBACK_NAMES = {"localhost", "localhost.localdomain"}
@@ -90,14 +90,14 @@ def _offline_pace_calibration(monkeypatch: pytest.MonkeyPatch) -> None:
     ``PaceCalibration`` or patch ``urlopen`` themselves.
     """
 
-    real_urlopen = kaguya_files.urlopen
+    real_urlopen = archive.urlopen
 
     def fake_urlopen(url: Any, *args: Any, **kwargs: Any) -> Any:
         if isinstance(url, str) and url.startswith(PACE_CALIBRATION_BASE_URL):
             return _CalibrationResponse(b"# synthetic PACE calibration table for tests\n")
         return real_urlopen(url, *args, **kwargs)
 
-    monkeypatch.setattr(kaguya_files, "urlopen", fake_urlopen)
+    monkeypatch.setattr(archive, "urlopen", fake_urlopen)
 
 
 @pytest.fixture(autouse=True)

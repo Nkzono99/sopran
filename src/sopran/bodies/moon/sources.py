@@ -6,6 +6,14 @@ from .models import SurfaceSource
 TSUNAKAWA_SVM_V02_FOLDER = (
     "https://drive.google.com/drive/folders/108u0-lGucZ5yXKA-rVksGPGR8sj0SF8U"
 )
+USGS_PLANETARY_MAPS = "https://planetarymaps.usgs.gov/"
+UKNOWLEDGE = "https://uknowledge.uky.edu/"
+
+#: PDS LOLA labels state the frame of LOLA-based grids (LDEM, SLDEM2015).
+_LOLA_ME = (
+    'PDS LOLA GDR and SLDEM2015 labels: COORDINATE_SYSTEM_NAME = "MEAN EARTH/POLAR AXIS '
+    'OF DE421" (pds-geosciences.wustl.edu/lro/lro-l-lola-3-rdr-v1/lrolol_1xxx/data/)'
+)
 
 SURFACE_SOURCES = {
     "dem": (
@@ -29,28 +37,31 @@ SURFACE_SOURCE_INFO = {
     "lro.lola.dem_118m": SurfaceSource(
         source_id="lro.lola.dem_118m",
         product="dem",
-        provider="usgs_astrogeology",
-        filename="Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif",
+        provider="usgs-astrogeology",
+        base_url=USGS_PLANETARY_MAPS,
+        provider_path="mosaic/Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif",
         description="LRO LOLA global lunar DEM, 256 pixels per degree, 118 m at equator.",
-        url=(
-            "https://planetarymaps.usgs.gov/mosaic/"
-            "Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif"
-        ),
+        url=USGS_PLANETARY_MAPS + "mosaic/Lunar_LRO_LOLA_Global_LDEM_118m_Mar2014.tif",
         landing_page="https://astrogeology.usgs.gov/search/map/moon_lro_lola_dem_118m",
         size="8 GB",
         version="2014-03-11",
         scale=0.5,
         offset=0.0,
+        frame="MOON_ME",
+        frame_basis=_LOLA_ME,
     ),
     "lro.lola.sldem2015_59m": SurfaceSource(
         source_id="lro.lola.sldem2015_59m",
         product="dem",
-        provider="usgs_astrogeology",
-        filename="Lunar_LRO_LOLAKaguya_DEMmerge_60N60S_512ppd.tif",
+        provider="usgs-astrogeology",
+        base_url=USGS_PLANETARY_MAPS,
+        provider_path=(
+            "mosaic/LolaKaguya_Topo/Lunar_LRO_LOLAKaguya_DEMmerge_60N60S_512ppd.tif"
+        ),
         description="SLDEM2015 LOLA + SELENE/Kaguya TC merged DEM, 512 ppd, 60S-60N.",
         url=(
-            "https://planetarymaps.usgs.gov/mosaic/LolaKaguya_Topo/"
-            "Lunar_LRO_LOLAKaguya_DEMmerge_60N60S_512ppd.tif"
+            USGS_PLANETARY_MAPS
+            + "mosaic/LolaKaguya_Topo/Lunar_LRO_LOLAKaguya_DEMmerge_60N60S_512ppd.tif"
         ),
         landing_page=(
             "https://astrogeology.usgs.gov/search/map/"
@@ -58,12 +69,16 @@ SURFACE_SOURCE_INFO = {
         ),
         size="22 GB",
         version="2015",
+        frame="MOON_ME",
+        frame_basis=_LOLA_ME,
     ),
     "kaguya.lmag.svm_tsunakawa2015": SurfaceSource(
         source_id="kaguya.lmag.svm_tsunakawa2015",
         product="svm",
-        provider="kaguya_lmag_tsunakawa",
-        filename="LunarSVM_000_02_v02.dat",
+        provider="kaguya-lmag-tsunakawa",
+        # Folder of the ver. 2 bundle in the distributor's supplement; the Google
+        # Drive download URL carries no path.
+        provider_path="globalSVM_v02_2022/LunarSVM_000_02_v02.dat",
         description=(
             "Tsunakawa et al. lunar magnetic anomaly surface vector map, ver. 2 "
             "(Tsunakawa et al. 2023, revised from Tsunakawa et al. 2015): Be, Bn, Br, Bt "
@@ -89,12 +104,16 @@ SURFACE_SOURCE_INFO = {
             "author-distributed file and does not redistribute it; cite Tsunakawa et al. "
             "(2015, 2023) when you use it."
         ),
+        frame="Moon body-fixed",
+        frame_basis="The distributor does not specify the ME or PA realization.",
     ),
     "ravat2020.l1": SurfaceSource(
         source_id="ravat2020.l1",
         product="svm",
-        provider="uknowledge_uky",
-        filename="Ravatetal_JGR2020_LunarL1MagneticModelFields_LPgrad.dat",
+        provider="uknowledge-uky",
+        base_url=UKNOWLEDGE,
+        # Path of the data record on the repository (landing page ees_data/2).
+        provider_path="ees_data/2/Ravatetal_JGR2020_LunarL1MagneticModelFields_LPgrad.dat",
         description=(
             "Ravat, Purucker & Olsen (2020) L1-norm lunar crustal field model from Lunar "
             "Prospector and SELENE/Kaguya along-track gradients: Br, Btheta, Bphi and total "
@@ -106,8 +125,11 @@ SURFACE_SOURCE_INFO = {
         manual_note=(
             "The University of Kentucky repository answers scripts with a browser check, so "
             "SOPRAN cannot download it. Download the main .dat file in a web browser from the "
-            "landing page and place it under the store raw/moon/svm directory or pass path=."
+            "landing page and place it in the Store at "
+            "raw/moon/uknowledge-uky/ees_data/2/ or pass path=."
         ),
+        frame="Moon body-fixed",
+        frame_basis="The LPgrad product does not specify the ME or PA realization.",
     ),
 }
 

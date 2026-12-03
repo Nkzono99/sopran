@@ -7,17 +7,26 @@ from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import InitVar, dataclass, field
 from datetime import UTC, datetime
-from functools import lru_cache
 from hashlib import sha256
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import NamedTemporaryFile
 from typing import Any, cast
+from uuid import uuid4
 
 from sopran.core.config import resolve_store_roots
 from sopran.core.errors import DatasetNotFoundError, DownloadError
 from sopran.core.schema import InstrumentSchema, VariableSchema, validate_schema
+from sopran.core.store_sources import (
+    _is_external_source,
+    _sha256_file,
+    _unique_references,
+    split_store_source_files,
+)
+from sopran.core.store_sources import (
+    file_content_reference as file_content_reference,
+)
 from sopran.core.time import TimeRange, period
 
 _LAYERS = ("raw", "normalized", "features", "models", "databases")
@@ -340,15 +349,21 @@ class Store:
         partitioning: tuple[str, ...] = (),
         managed: bool = False,
         _prune_shard_sidecars: bool = True,
+        _external_source_files: tuple[dict[str, Any], ...] = (),
     ) -> DatasetRecord:
         """Write manifest, schema and catalog; ``shards`` is the complete shard list.
 
         ``managed=True`` marks datasets that sopran creates and reuses on its own
         (caches and pipeline products with content-derived variants); they are
         synchronized by default. Shard sidecars not in ``shards`` are removed.
+        ``source_files`` inside the Store are recorded root-relative; files outside
+        it go to ``external_source_files`` as name, sha256 and size, without a path.
         """
         _validate_dataset_status(status)
-        source_files = _normalize_store_source_files(self._root, source_files)
+        source_files, external_source_files = split_store_source_files(self._root, source_files)
+        external_source_files = _unique_references(
+            (*_external_source_files, *external_source_files)
+        )
         record = DatasetRecord(
             root=self.dataset_path(
                 dataset_id,
@@ -357,7 +372,7 @@ class Store:
             )
         )
         record.root.mkdir(parents=True, exist_ok=True)
-        manifest = {
+        manifest: dict[str, Any] = {
             "dataset_id": dataset_id,
             "layer": layer,
             "mission": mission,
@@ -376,6 +391,8 @@ class Store:
             "partitioning": list(partitioning),
             "managed": bool(managed),
         }
+        if external_source_files:
+            manifest["external_source_files"] = [dict(item) for item in external_source_files]
         if storage_layout is not None:
             manifest["storage_layout"] = storage_layout
         if variant_id is not None:
@@ -445,6 +462,9 @@ class Store:
         manifest_source_files = (
             _merge_source_files(record.manifest_path, source_files) if append else source_files
         )
+        manifest_external_source_files = (
+            _manifest_external_source_files(record.manifest_path) if append else ()
+        )
         manifest_source_datasets = (
             _merge_source_datasets(record.manifest_path, source_datasets)
             if append
@@ -501,6 +521,7 @@ class Store:
                 partitioning=partitioning,
                 managed=managed,
                 _prune_shard_sidecars=not append,
+                _external_source_files=manifest_external_source_files,
             )
         except Exception:
             if new_target_written and target.exists():
@@ -542,12 +563,23 @@ class Store:
         layer: str | None = None,
         variant_id: str | None = None,
     ) -> tuple[RawFileRecord, ...]:
+        """Raw-file records of the dataset's Store sources.
+
+        External sources (``external_source_files``, and absolute paths outside the
+        Store written by earlier versions) are identity records, not Store files,
+        and are not returned.
+        """
         manifest = self.dataset(
             dataset_id,
             layer=layer,
             variant_id=variant_id,
         ).manifest()
-        return tuple(self.raw_file(path) for path in manifest.get("source_files", []))
+        resolved_root = self._root.resolve()
+        return tuple(
+            self.raw_file(source)
+            for source in map(str, manifest.get("source_files", []))
+            if not _is_external_source(resolved_root, source)
+        )
 
     def verify_dataset(
         self,
@@ -568,7 +600,8 @@ class Store:
                     layer=layer,
                     variant_id=variant_id,
                 )
-            except FileNotFoundError:
+            except (FileNotFoundError, ValueError):
+                # Missing raw files and malformed source entries both fail the audit.
                 return False
             return all(raw_file.verify_checksum() for raw_file in source_records)
         return True
@@ -1352,21 +1385,13 @@ def _merge_source_files(path: Path, new: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(merged)
 
 
-def _normalize_store_source_files(root: Path, source_files: tuple[str, ...]) -> tuple[str, ...]:
-    if not source_files:
+def _manifest_external_source_files(path: Path) -> tuple[dict[str, Any], ...]:
+    if not path.exists():
         return ()
-    resolved_root = root.resolve()
-    return tuple(_normalize_store_source_file(resolved_root, source) for source in source_files)
-
-
-def _normalize_store_source_file(resolved_root: Path, source: str) -> str:
-    path = Path(source)
-    if path.is_absolute():
-        try:
-            return path.resolve().relative_to(resolved_root).as_posix()
-        except (OSError, ValueError):
-            return str(path)
-    return path.as_posix()
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    return tuple(
+        dict(item) for item in manifest.get("external_source_files", []) if isinstance(item, dict)
+    )
 
 
 def _merge_source_datasets(path: Path, new: tuple[str, ...]) -> tuple[str, ...]:
@@ -1426,12 +1451,10 @@ def _resolve_child(root: Path, child: str) -> Path:
 
 
 def _sibling_temp_path(path: Path, suffix: str) -> Path:
-    index = 0
     while True:
-        candidate = path.with_name(f"{path.name}{suffix}{index}")
+        candidate = path.with_name(f"{uuid4().hex[:12]}{suffix}")
         if not candidate.exists():
             return candidate
-        index += 1
 
 
 def _resolve_raw_file(root: Path, path: Path | str) -> Path:
@@ -1457,14 +1480,6 @@ def _frame_row_count(frame: Any) -> int:
     if isinstance(frame, Mapping):
         return len(frame)
     return int(len(frame))
-
-
-def _sha256_file(path: Path) -> str:
-    digest = sha256()
-    with path.open("rb") as file:
-        for chunk in iter(lambda: file.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return f"sha256:{digest.hexdigest()}"
 
 
 def _dataset_index_rows(root: Path) -> tuple[dict[str, Any], ...]:
@@ -1528,19 +1543,6 @@ def _dataset_index_frame(rows: tuple[dict[str, Any], ...]) -> Any:
 def _raw_manifest_paths(root: Path) -> list[Path]:
     raw_root = root / "raw"
     return list(raw_root.rglob("*.sopran.json")) if raw_root.exists() else []
-
-
-@lru_cache(maxsize=4096)
-def _cached_content_reference(path: str, size: int, mtime_ns: int) -> tuple[str, str, int]:
-    return Path(path).name, _sha256_file(Path(path)), size
-
-
-def file_content_reference(path: Path | str) -> dict[str, Any]:
-    """Machine-independent identity of a file: name, sha256 checksum and size."""
-    target = Path(path).resolve()
-    stat = target.stat()
-    name, checksum, size = _cached_content_reference(str(target), stat.st_size, stat.st_mtime_ns)
-    return {"name": name, "checksum": checksum, "size_bytes": size}
 
 
 def _raw_file_index_rows(root: Path) -> tuple[dict[str, Any], ...]:

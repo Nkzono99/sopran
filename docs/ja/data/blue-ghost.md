@@ -19,8 +19,8 @@ spn.stack(lms.magnetic_field.lines(), lms.electric_field.lines()).plot()
 
 時刻には配布ファイルの年月日と小数秒を使います。配布元のUnix秒列は`unix_time_reported`に保持します。
 電場の配布製品名は「Calibrated Differential Voltages」で、収録値の単位は mV/m です。
-着陸域の経緯度は概略位置（18.56°N、61.81°E）として結果に記録します。
+LROCが着陸後に撮像した位置（北緯18.5623度、東経61.8103度、標高−3.650 km）を結果に記録します。`spn.blue_ghost.landing_site`を`spn.match`に渡すと周回機までの距離を計算できます。
 
 NASA PDS PPIの科学観測フェーズの日別CSVを、Storeの`raw/blue_ghost/pds-ppi/`に保存します。
 `plan()`で取得先を確認できます。ファイルのない日は既定で空の結果になり、`missing="warn"`や`"error"`で確認できます。
-[LMSアーカイブ](https://pds.nasa.gov/ds-view/pds/viewBundle.jsp?identifier=urn:nasa:pds:clps_to_19d_lms&version=1.0) · [LROCの着陸域](https://lroc.im-ldi.com/images/1400)
+[LMSアーカイブ](https://pds.nasa.gov/ds-view/pds/viewBundle.jsp?identifier=urn:nasa:pds:clps_to_19d_lms&version=1.0) · [LROCの着陸機撮像](https://lroc.im-ldi.com/images/1407)

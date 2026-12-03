@@ -9,6 +9,7 @@ from typing import Any, cast
 import numpy as np
 from numpy.typing import NDArray
 
+from sopran.core.availability import Availability
 from sopran.core.data import (
     DEFAULT_MAX_POLARS_ROWS,
     PolarsLayout,
@@ -17,11 +18,14 @@ from sopran.core.data import (
     _data_array_to_long_polars,
     ensure_polars_row_limit,
 )
+from sopran.core.errors import BackendError
 from sopran.core.pages import InfoPage
 from sopran.core.store import DatasetRecord, Store
 from sopran.core.time import TimeRange
 from sopran.missions.kaguya.schema import KAGUYA_LRS_SCHEMA
 
+# Optional packages of these readers come with the kaguya extra.
+_KAGUYA_EXTRA_HINT = 'Install it with: pip install "sopran[kaguya]"'
 LRS_KINDS = ("NPW", "WFC")
 LRS_NPW_VARIABLES = ("npw_rx1", "npw_rx2", "npw_mode")
 LRS_WFC_VARIABLES = (
@@ -48,7 +52,8 @@ class KaguyaLrsData:
     time: TimeRange
     files: tuple[Path, ...] = ()
     instrument: str = "LRS"
-    missing_reason: str | None = None
+    #: Files of ``time`` without data (not downloaded, not in the archive, no records, ...).
+    availability: Availability | None = None
 
     def info(self) -> InfoPage:
         variables = ", ".join(self.arrays)
@@ -57,8 +62,8 @@ class KaguyaLrsData:
             f"variables: {variables}",
             f"files: {len(self.files)}",
         ]
-        if self.missing_reason is not None:
-            lines.append(f"missing_reason: {self.missing_reason}")
+        if self.availability is not None and not self.availability.complete:
+            lines.append(f"availability: {self.availability.summary()}")
         return InfoPage(title="KAGUYA.LRS", lines=tuple(lines))
 
     def __getattr__(self, name: str) -> SopranArray:
@@ -83,6 +88,7 @@ class KaguyaLrsData:
             schema=schema,
             files=self.files,
             xr=array,
+            availability=self.availability,
         )
 
     @cached_property
@@ -181,8 +187,8 @@ class KaguyaLrsData:
                 "stop": self.time.stop_iso,
             }
         )
-        if self.missing_reason is not None:
-            dataset.attrs["missing_reason"] = self.missing_reason
+        if self.availability is not None and not self.availability.complete:
+            dataset.attrs["availability"] = self.availability.summary()
         return dataset
 
     def to_polars(
@@ -196,7 +202,9 @@ class KaguyaLrsData:
         try:
             import polars as pl  # noqa: F401
         except ImportError as exc:
-            raise RuntimeError("polars is required for KaguyaLrsData.to_polars()") from exc
+            raise BackendError(
+                f"polars is required for KaguyaLrsData.to_polars(). {_KAGUYA_EXTRA_HINT}"
+            ) from exc
 
         array = self.array(variable).to_xarray()
         values = np.asarray(array.values)
@@ -246,7 +254,7 @@ def read_lrs_public(
     files: str | Path | Iterable[str | Path],
     *,
     time: TimeRange | None = None,
-    missing_reason: str | None = None,
+    availability: Availability | None = None,
 ) -> KaguyaLrsData:
     paths = _as_paths(files)
     if time is None:
@@ -260,7 +268,7 @@ def read_lrs_public(
         arrays=merged,
         files=tuple(paths),
         time=time,
-        missing_reason=missing_reason,
+        availability=availability,
     )
 
 
@@ -269,7 +277,7 @@ def empty_lrs_data(
     *,
     kind: str = "all",
     files: tuple[Path, ...] = (),
-    missing_reason: str | None = None,
+    availability: Availability | None = None,
 ) -> KaguyaLrsData:
     return KaguyaLrsData(
         arrays={
@@ -278,7 +286,7 @@ def empty_lrs_data(
         },
         time=time,
         files=files,
-        missing_reason=missing_reason,
+        availability=availability,
     )
 
 
@@ -374,7 +382,9 @@ def _read_file_arrays(path: Path) -> dict[str, Any]:
     try:
         import cdflib
     except ImportError as exc:
-        raise RuntimeError("cdflib is required to read KAGUYA LRS CDF files") from exc
+        raise BackendError(
+            f"cdflib is required to read KAGUYA LRS CDF files. {_KAGUYA_EXTRA_HINT}"
+        ) from exc
 
     cdf = cdflib.CDF(str(path))
     try:
@@ -627,7 +637,9 @@ def _time_from_files(paths: list[Path]) -> TimeRange:
         try:
             import cdflib
         except ImportError as exc:
-            raise RuntimeError("cdflib is required to read KAGUYA LRS CDF files") from exc
+            raise BackendError(
+                f"cdflib is required to read KAGUYA LRS CDF files. {_KAGUYA_EXTRA_HINT}"
+            ) from exc
         cdf = cdflib.CDF(str(path))
         try:
             arrays.append(_times(cdf))

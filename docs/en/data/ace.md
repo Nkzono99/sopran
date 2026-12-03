@@ -27,4 +27,19 @@ The Store keeps the daily NASA SPDF `AC_H0_MFI` and `AC_H0_SWE` CDFs under `raw/
 
 CDF fill values become NaN. MAG retains the native `Q_FLAG` as the `data_quality` coordinate. Zero means good, 1 marks a spacecraft maneuver and subsequent nutation, and 2 marks bad or missing data. Apply a quality selection explicitly as in the example.
 
-Time selection uses UTC interval starts and excludes the stop time. When comparing with lunar observations, estimate the travel time from L1 separately. For solar wind shifted to Earth's bow shock, see [OMNI](omni.md).
+## Times and availability
+
+Times mark the start of each averaging interval (UTC): 16 seconds for MAG and 64 seconds for SWEPAM. The schema declares `time_reference="interval_start"` and `integration_seconds` of 16 or 64. In the [CDAWeb master CDFs](https://spdf.gsfc.nasa.gov/pub/software/cdawlib/0MASTERS/) `Epoch` is "Time, beginning of interval". Time selection applies to the interval starts and excludes the stop time.
+
+`plan()` lists, without network access, the daily files a load reads and their state in the Store (`local`, `shared`, `remote`, `unavailable`). A day whose version is not local appears as `ac_h0_mfi_20080201_v*.cdf`; retrieval picks the newest version from the provider's listing.
+
+```python
+field = view.ace.mag.magnetic_field
+print(field.plan())
+data = field.load(missing="warn")
+data.missing          # MissingUnit (day, reason, provider path)
+```
+
+Days without data stay in `data.availability` with a reason: `not_downloaded` (absent from the Store with `download="never"`), `not_in_archive` (the provider has no file), `outside_coverage` (before 1997-09-02 for MAG, 1998-02-04 for SWEPAM) or `no_records` (the file has no records in the interval). The default `missing="empty"` returns an empty result, `"warn"` warns and `"error"` raises `DatasetNotFoundError`.
+
+When comparing with lunar observations, estimate the travel time from L1 separately. For solar wind shifted to Earth's bow shock, see [OMNI](omni.md).

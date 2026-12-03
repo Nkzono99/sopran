@@ -3,8 +3,8 @@ from __future__ import annotations
 import gzip
 import json
 import re
-import sys
 import types
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -14,6 +14,7 @@ import pytest
 
 import sopran as spn
 from sopran import Store
+from sopran.core.errors import BackendError, ConfigError
 from sopran.missions.kaguya import (
     PaceCalibration,
     PaceData,
@@ -26,7 +27,11 @@ from sopran.missions.kaguya import (
 )
 from sopran.missions.kaguya import pace as pace_module
 from sopran.missions.kaguya import pitch as pitch_module
-from sopran.missions.kaguya.data import KaguyaESA1Data, KaguyaPaceData
+from sopran.missions.kaguya.data import (
+    KaguyaESA1Data,
+    KaguyaPaceData,
+    pitch_angle_spectrum_cache_target,
+)
 
 
 def test_read_pace_pbf_type01_summarizes_energy_counts(tmp_path: Path) -> None:
@@ -65,38 +70,95 @@ def test_read_pace_pbf_rejects_unknown_backend(tmp_path: Path) -> None:
         read_pace_pbf(path, backend="missing")
 
 
-def test_read_pace_pbf_uses_backend_environment_default(
+def test_read_pace_pbf_uses_config_backend_default(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     path = tmp_path / "IPACE_PBF1_080101_ESA1_V003.dat"
     _write_type01_pbf(path)
-    monkeypatch.setenv("SOPRAN_PACE_BACKEND", "python")
 
-    pace = read_pace_pbf(path)
+    def forbidden_native() -> object:
+        raise AssertionError("backends.pace='python' must not import the native module")
 
+    monkeypatch.setattr(pace_module, "_import_pace_native", forbidden_native)
+    with spn.config.using(backends={"pace": "python"}):
+        pace = read_pace_pbf(path)
+
+    assert pace.backend == "python"
     assert pace.headers[0]["type"] == 0x01
     assert pace_energy_counts(pace).shape == (1, 32)
 
 
-def test_read_pace_pbf_auto_falls_back_to_python(
+def test_read_pace_pbf_rejects_unknown_config_backend(tmp_path: Path) -> None:
+    path = tmp_path / "IPACE_PBF1_080101_ESA1_V003.dat"
+    _write_type01_pbf(path)
+
+    with spn.config.using(backends={"pace": "fortran"}), pytest.raises(ConfigError, match="pace"):
+        read_pace_pbf(path)
+
+
+def test_kaguya_view_backends_select_pace_decoder(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = Store(tmp_path / "store")
+    remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
+    target = store.raw_path("kaguya", "darts-pds3") / remote_file
+    target.parent.mkdir(parents=True)
+    _write_type01_pbf_gzip(target, tmp_path / "scratch.dat")
+
+    def forbidden_native() -> object:
+        raise AssertionError("view backends.pace='python' must not import the native module")
+
+    monkeypatch.setattr(pace_module, "_import_pace_native", forbidden_native)
+    view = spn.Project(tmp_path).view(
+        time=spn.day("2008-01-01"),
+        download="never",
+        backends={"pace": "python"},
+    )
+    kg = spn.Kaguya(store=store, download="never", view=view)
+
+    data = kg.esa1.load(calibration=None)
+
+    assert data.backend == "python"
+    assert data.pace is not None
+    assert data.pace.backend == "python"
+
+
+def test_read_pace_pbf_auto_falls_back_to_python_and_records_it(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     path = tmp_path / "IPACE_PBF1_080101_ESA1_V003.dat"
     _write_type01_pbf(path)
-    monkeypatch.delenv("SOPRAN_PACE_BACKEND", raising=False)
 
-    def missing_native(paths: list[Path]) -> PaceData:
-        raise ModuleNotFoundError("No module named 'sopran_native'")
+    def missing_native() -> object:
+        raise ModuleNotFoundError("No module named 'sopran._native'", name="sopran._native")
 
-    monkeypatch.setattr(pace_module, "_read_pace_pbf_native", missing_native, raising=False)
+    monkeypatch.setattr(pace_module, "_import_pace_native", missing_native)
 
     auto = read_pace_pbf(path, backend="auto")
     python = read_pace_pbf(path, backend="python")
 
+    assert auto.backend == "python"
     assert auto.headers == python.headers
     assert pace_energy_counts(auto).tolist() == pace_energy_counts(python).tolist()
+    with pytest.raises(BackendError, match="sopran._native is not installed"):
+        read_pace_pbf(path, backend="rust")
+
+
+def test_read_pace_pbf_rejects_native_module_without_decoder(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    path = tmp_path / "IPACE_PBF1_080101_ESA1_V003.dat"
+    _write_type01_pbf(path)
+    stale = types.ModuleType("sopran._native")
+    monkeypatch.setattr(pace_module, "_import_pace_native", lambda: stale)
+
+    for backend in ("auto", "rust"):
+        with pytest.raises(BackendError, match="read_pace_pbf"):
+            read_pace_pbf(path, backend=backend)  # type: ignore[arg-type]
 
 
 def test_read_pace_pbf_rust_backend_uses_native_module(
@@ -149,19 +211,12 @@ def test_read_pace_pbf_rust_backend_uses_native_module(
             ],
         }
 
-    def import_native(name: str) -> types.ModuleType:
-        if name == "sopran._native":
-            return native
-        if name == "sopran_native":
-            raise AssertionError("integrated backend must prefer sopran._native")
-        raise ModuleNotFoundError(name=name)
-
     native.read_pace_pbf = read_native  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "sopran._native", native)
-    monkeypatch.setattr(pace_module.importlib, "import_module", import_native)
+    monkeypatch.setattr(pace_module, "_import_pace_native", lambda: native)
 
     pace = read_pace_pbf(path, backend="rust")
 
+    assert pace.backend == "rust"
     assert pace.sensor == 0
     assert pace.headers[0]["type"] == 0x01
     assert pace_energy_counts(pace).tolist() == [[128] * 32]
@@ -471,7 +526,7 @@ def test_pace_calibration_remote_files_lists_esa1_tables() -> None:
 def test_kaguya_esa1_to_xarray_decodes_cached_pbf_counts(tmp_path: Path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
 
@@ -489,7 +544,7 @@ def test_kaguya_esa1_to_xarray_decodes_cached_pbf_counts(tmp_path: Path) -> None
 def test_kaguya_ima_to_xarray_decodes_cached_pbf_counts(tmp_path: Path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_IMA_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat", sensor=2)
 
@@ -629,7 +684,7 @@ def test_kaguya_esa1_to_xarray_records_loaded_unapplied_calibration(
 ) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     info_shape = (8, 32, 4, 16)
@@ -663,7 +718,7 @@ def test_kaguya_esa1_to_xarray_records_loaded_unapplied_calibration(
 def test_kaguya_esa1_to_xarray_filters_records_to_requested_time_range(tmp_path: Path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
 
@@ -680,7 +735,7 @@ def test_kaguya_esa1_variable_endpoint_returns_loaded_data_array(tmp_path: Path)
     matplotlib.use("Agg")
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
 
@@ -700,7 +755,7 @@ def test_kaguya_esa1_energy_flux_endpoint_loads_calibrated_flux(
 ) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     shape = (8, 32, 4, 16)
@@ -731,7 +786,7 @@ def test_kaguya_esa1_load_auto_calibrates_loaded_energy_flux(
     matplotlib.use("Agg")
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     shape = (8, 32, 4, 16)
@@ -760,7 +815,7 @@ def test_kaguya_esa1_energy_flux_plot_defaults_to_log_energy_and_color(
 
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     shape = (8, 32, 4, 16)
@@ -794,7 +849,7 @@ def test_kaguya_esa1_energy_flux_plot_defaults_to_log_energy_and_color(
 def test_kaguya_esa1_energy_flux_endpoint_requires_calibration(tmp_path: Path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     kg = spn.Kaguya(store=store, download="never")
@@ -814,7 +869,7 @@ def test_kaguya_esa1_variable_endpoint_can_plot_with_time(tmp_path: Path) -> Non
     matplotlib.use("Agg")
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
 
@@ -838,7 +893,7 @@ def test_kaguya_esa1_variable_endpoint_can_plot_with_time(tmp_path: Path) -> Non
     assert result.metadata["metadata"]["download"] == "never"
     assert result.metadata["metadata"]["missing"] == "warn"
     assert result.metadata["metadata"]["source_files"] == [str(cached)]
-    assert result.metadata["metadata"]["remote_files"] == [remote_file]
+    assert result.metadata["metadata"]["provider_paths"] == [remote_file]
     assert result.metadata["metadata"]["schema"]["name"] == "counts"
     assert result.metadata["metadata"]["schema"]["dims"] == ["time", "energy", "look"]
 
@@ -849,7 +904,7 @@ def test_project_case_variable_endpoint_can_plot_with_case_time(tmp_path: Path) 
     matplotlib.use("Agg")
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     project_root = tmp_path / "project"
@@ -875,7 +930,7 @@ def test_loaded_sopran_array_builds_spectrogram_plot_item(tmp_path: Path) -> Non
     matplotlib.use("Agg")
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
 
@@ -895,7 +950,7 @@ def test_kaguya_variable_endpoint_builds_lazy_plot_items(tmp_path: Path) -> None
     matplotlib.use("Agg")
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
 
@@ -917,7 +972,7 @@ def test_project_case_variable_endpoint_builds_lazy_plot_items(tmp_path: Path) -
     matplotlib.use("Agg")
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     project_root = tmp_path / "project"
@@ -945,7 +1000,7 @@ stop = "2008-01-02T00:00:00"
 def test_top_level_load_dispatches_kaguya_variable_dataset_id(tmp_path: Path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
 
@@ -958,7 +1013,7 @@ def test_top_level_load_dispatches_kaguya_variable_dataset_id(tmp_path: Path) ->
 def test_kaguya_esa1_to_polars_sums_counts_by_energy(tmp_path: Path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
 
@@ -974,7 +1029,7 @@ def test_kaguya_esa1_to_polars_sums_counts_by_energy(tmp_path: Path) -> None:
 def test_kaguya_esa1_to_pandas_wraps_polars_conversion(tmp_path: Path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
 
@@ -1087,12 +1142,15 @@ def test_kaguya_esa1_pitch_angle_spectrum_bins_counts_by_energy_and_pitch(tmp_pa
                 "pace_data_mode_policy": "esa_look_quality_v2",
                 "geometry_policy": "bounded_geometry_v2",
                 "excluded_pace_data_modes": [],
+                "backend": pitch_module.pitch_backend(),
+                "pace_backend": None,
             },
         }
     ]
 
     cached = KaguyaESA1Data(
         time=spn.day("2008-01-01"),
+        calibration=PaceCalibration(fov={0: fov}),
         store=store,
     ).pitch_angle_spectrum(
         magnetic_field=np.array([1.0, 0.0, 0.0]),
@@ -1747,7 +1805,7 @@ def test_kaguya_esa1_energy_flux_endpoint_pitch_spectrogram_writes_feature_store
 ) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     shape = (8, 32, 4, 16)
@@ -1801,7 +1859,7 @@ def test_kaguya_esa1_energy_flux_endpoint_pitch_spectrogram_writes_feature_store
     cached_item = kg.esa1.energy_flux.pitch_spectrogram(
         spn.day("2008-01-01"),
         magnetic_field=np.array([1.0, 0.0, 0.0]),
-        calibration=None,
+        calibration=calibration,
         pitch_bins=np.array([0.0, 90.0, 180.0]),
         cache="use",
         variant_id="constant_bx_pitch2",
@@ -1846,7 +1904,7 @@ def test_kaguya_esa1_pitch_angle_spectrum_keeps_all_fill_bins_nan() -> None:
 def test_kaguya_esa1_write_parquet_saves_counts_dataset(tmp_path: Path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
 
@@ -1868,7 +1926,7 @@ def test_kaguya_esa1_write_parquet_saves_counts_dataset(tmp_path: Path) -> None:
 def test_kaguya_esa1_pipeline_run_writes_counts_dataset(tmp_path: Path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     kg = spn.Kaguya(store=store)
@@ -1975,7 +2033,7 @@ def test_kaguya_esa1_pipeline_writes_energy_flux_dataset(
 ) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     shape = (8, 32, 4, 16)
@@ -2032,7 +2090,7 @@ def test_kaguya_esa1_counts_endpoint_pipeline_writes_counts_without_select(
 ) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     kg = spn.Kaguya(store=store, download="never")
@@ -2057,7 +2115,7 @@ def test_kaguya_esa1_energy_flux_endpoint_pipeline_writes_calibrated_flux(
 ) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     shape = (8, 32, 4, 16)
@@ -2087,7 +2145,7 @@ def test_kaguya_esa1_pipeline_write_registers_database_product(
 ) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     kg = spn.Kaguya(store=store)
@@ -2127,7 +2185,7 @@ def test_kaguya_esa1_pipeline_run_writes_quicklook_preview(tmp_path: Path) -> No
     matplotlib.use("Agg")
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     kg = spn.Kaguya(store=store)
@@ -2179,7 +2237,7 @@ def test_kaguya_esa1_pipeline_run_writes_quicklook_preview(tmp_path: Path) -> No
 def test_kaguya_esa1_pipeline_run_replace_overwrites_counts_dataset(tmp_path: Path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     kg = spn.Kaguya(store=store)
@@ -2204,7 +2262,7 @@ def test_kaguya_esa1_pipeline_run_replace_overwrites_counts_dataset(tmp_path: Pa
 def test_kaguya_esa1_pipeline_run_append_adds_counts_shard(tmp_path: Path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     kg = spn.Kaguya(store=store)
@@ -2235,7 +2293,7 @@ def test_kaguya_esa1_pipeline_run_writes_daily_partitioned_shards(
         "sln-l-pace-3-pbf1-v3.0/20080102/data/IPACE_PBF1_080102_ESA1_V003.dat.gz",
     )
     for index, remote_file in enumerate(files):
-        cached = store.raw_path("kaguya", "pds3") / remote_file
+        cached = store.raw_path("kaguya", "darts-pds3") / remote_file
         cached.parent.mkdir(parents=True, exist_ok=True)
         _write_type01_pbf_gzip(
             cached,
@@ -2278,7 +2336,7 @@ def test_kaguya_esa1_pipeline_streams_catalog_shards(tmp_path: Path) -> None:
         "sln-l-pace-3-pbf1-v3.0/20080102/data/IPACE_PBF1_080102_ESA1_V003.dat.gz",
     )
     for index, remote_file in enumerate(files):
-        cached = store.raw_path("kaguya", "pds3") / remote_file
+        cached = store.raw_path("kaguya", "darts-pds3") / remote_file
         cached.parent.mkdir(parents=True, exist_ok=True)
         _write_type01_pbf_gzip(
             cached,
@@ -2306,7 +2364,7 @@ def test_kaguya_esa1_pipeline_streams_catalog_shards(tmp_path: Path) -> None:
 def test_kaguya_esa1_pipeline_run_resume_skips_complete_dataset(tmp_path: Path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     kg = spn.Kaguya(store=store)
@@ -2347,7 +2405,7 @@ def test_kaguya_esa1_pipeline_run_only_failed_skips_when_no_failed_shards(
 ) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     kg = spn.Kaguya(store=store)
@@ -2428,7 +2486,7 @@ def test_kaguya_esa1_pipeline_run_on_error_continue_records_failed_shard(
         dataset.scan().collect()
 
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
 
@@ -2471,7 +2529,7 @@ def test_kaguya_esa1_pipeline_run_only_failed_replays_failed_shards(
 ) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     _write_type01_pbf_gzip(cached, tmp_path / "scratch.dat")
     kg = spn.Kaguya(store=store)
@@ -2499,6 +2557,227 @@ def test_kaguya_esa1_pipeline_run_only_failed_replays_failed_shards(
     assert log["only_failed"] is True
     assert log["failed_shard_count"] == 0
     assert log["replayed_shard_count"] == 1
+
+
+def test_pitch_cache_target_separates_settings_that_change_the_spectrum() -> None:
+    settings: dict[str, object] = {
+        "value": "counts",
+        "magnetic_field": np.array([1.0, 0.0, 0.0]),
+        "pitch_bins": "native",
+        "look_frame": "SELENE_M_SPACECRAFT",
+        "magnetic_frame": None,
+        "min_look_bins": 1,
+        "count_correction": "none",
+        "product_version": "003",
+    }
+    calibration = PaceCalibration(fov={0: {"ene": np.zeros((2, 2))}})
+    target = pitch_angle_spectrum_cache_target("ESA1", calibration=calibration, **settings)  # type: ignore[arg-type]
+
+    same = pitch_angle_spectrum_cache_target(
+        "ESA1",
+        calibration=PaceCalibration(fov={0: {"ene": np.zeros((2, 2))}}),
+        **settings,  # type: ignore[arg-type]
+    )
+    # Tables of another sensor do not change the ESA1 key.
+    other_sensor = pitch_angle_spectrum_cache_target(
+        "ESA1",
+        calibration=PaceCalibration(
+            fov={0: {"ene": np.zeros((2, 2))}, 1: {"ene": np.ones((2, 2))}}
+        ),
+        **settings,  # type: ignore[arg-type]
+    )
+    changed = [
+        pitch_angle_spectrum_cache_target(
+            "ESA1",
+            calibration=PaceCalibration(fov={0: {"ene": np.ones((2, 2))}}),
+            **settings,  # type: ignore[arg-type]
+        ),
+        pitch_angle_spectrum_cache_target("ESA1", calibration=None, **settings),  # type: ignore[arg-type]
+        pitch_angle_spectrum_cache_target(
+            "ESA1",
+            calibration=calibration,
+            **{**settings, "product_version": "004"},  # type: ignore[arg-type]
+        ),
+        pitch_angle_spectrum_cache_target(
+            "ESA1",
+            calibration=calibration,
+            **{**settings, "count_correction": "event"},  # type: ignore[arg-type]
+        ),
+    ]
+
+    assert same == target
+    assert other_sensor.variant_id == target.variant_id
+    assert len({target.variant_id, *(item.variant_id for item in changed)}) == 5
+    assert target.dataset_id == "kaguya.esa1.counts_pitch_angle_spectrum"
+    assert target.variant["efficiency"] == 0.6
+    assert target.variant["pace_product_version"] == "003"
+    assert target.variant["calibration"]["info"] is None
+
+
+def test_kaguya_pitch_cache_reuses_same_calibration_and_separates_another(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = Store(tmp_path / "store")
+    kg = spn.Kaguya(store=store, download="never")
+    time = spn.day("2008-01-01")
+    loads: list[object] = []
+
+    def load(_time: object, *, calibration: object, **_kwargs: object) -> KaguyaESA1Data:
+        loads.append(calibration)
+        data = KaguyaESA1Data(
+            time=time,
+            calibration=calibration,  # type: ignore[arg-type]
+            store=store,
+            product_version="003",
+        )
+        object.__setattr__(data, "pace", _single_esa1_record_pace())
+        return data
+
+    monkeypatch.setattr(kg.esa1, "load", load)
+    first_calibration = _single_esa1_fov_calibration(0.0)
+    other_calibration = _single_esa1_fov_calibration(10.0)
+    options: dict[str, object] = {
+        "magnetic_field": np.array([1.0, 0.0, 0.0]),
+        "pitch_bins": np.array([0.0, 90.0, 180.0]),
+        "cache": "use",
+    }
+
+    first = kg.esa1.counts.pitch_angle_spectrum(time, calibration=first_calibration, **options)
+    reused = kg.esa1.counts.pitch_angle_spectrum(time, calibration=first_calibration, **options)
+    other = kg.esa1.counts.pitch_angle_spectrum(time, calibration=other_calibration, **options)
+
+    assert len(loads) == 2
+    assert loads[1] is other_calibration
+    np.testing.assert_array_equal(reused.to_xarray().values, first.to_xarray().values)
+    variants = store.dataset_path(
+        "kaguya.esa1.counts_pitch_angle_spectrum",
+        layer="features",
+    ) / "variants"
+    assert len(list(variants.iterdir())) == 2
+    assert other.to_xarray().attrs["backend"] == pitch_module.pitch_backend()
+
+
+def test_pitch_kernels_reject_native_module_without_the_kernel(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stale = types.ModuleType("sopran._native")
+    monkeypatch.setattr(pitch_module, "_native_module", lambda: stale)
+
+    with pytest.raises(BackendError, match="pitch_angles_deg"):
+        pitch_module.pitch_angles_deg(np.zeros((2, 2)), np.zeros((2, 2)), np.ones(3))
+    with pytest.raises(BackendError, match="bin_energy_pitch"):
+        pitch_module._bin_energy_pitch(
+            values=np.ones((32, 4)),
+            pitch_deg=np.zeros((32, 4)),
+            detector_bins=np.ones((32, 4), dtype=int),
+            weights=np.ones((32, 4)),
+            edges=np.array([0.0, 90.0, 180.0]),
+            value="counts",
+            min_look_bins=1,
+        )
+
+
+def test_pitch_spectrum_records_python_backends_without_native_module(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(pitch_module, "_native_module", lambda: None)
+    pace = replace(_single_esa1_record_pace(), backend="python")
+
+    spectrum = pitch_module.build_pitch_angle_spectrum(
+        pace=pace,
+        time=spn.day("2008-01-01"),
+        calibration=_single_esa1_fov_calibration(0.0),
+        magnetic_field=np.array([1.0, 0.0, 0.0]),
+        options=pitch_module.PitchAngleSpectrumOptions(pitch_bins=np.array([0.0, 90.0, 180.0])),
+    )
+
+    attrs = spectrum.to_xarray().attrs
+    assert (attrs["backend"], attrs["pace_backend"]) == ("python", "python")
+    parameters = spectrum.metadata["operations"][0]["parameters"]
+    assert (parameters["backend"], parameters["pace_backend"]) == ("python", "python")
+
+
+def test_kaguya_coverage_separates_calibrations_and_reuses_same_one(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = Store(tmp_path / "store")
+    kg = spn.Kaguya(store=store, download="never")
+    time = spn.period("2008-02-01", "2008-02-03")
+    first_calibration = _single_esa1_fov_calibration(0.0)
+
+    kg.esa1.energy_flux.coverage(time, calibration=first_calibration, cache="use")
+    kg.esa1.energy_flux.coverage(
+        time, calibration=_single_esa1_fov_calibration(10.0), cache="use"
+    )
+    variants = store.dataset_path(
+        "kaguya.esa1.energy_flux.coverage",
+        layer="features",
+    ) / "variants"
+    assert len(list(variants.iterdir())) == 2
+
+    def forbidden_load(*_args: object, **_kwargs: object) -> object:
+        raise AssertionError("a coverage cache hit must not reload PACE")
+
+    monkeypatch.setattr(kg.esa1, "load", forbidden_load)
+    reused = kg.esa1.energy_flux.coverage(time, calibration=first_calibration, cache="use")
+    assert reused["available_source_files"].to_list() == [0, 0]
+
+
+def test_kaguya_coverage_recomputes_when_raw_files_appear_locally(tmp_path: Path) -> None:
+    store = Store(tmp_path / "store")
+    kg = spn.Kaguya(store=store, download="never")
+    time = spn.period("2008-01-01", "2008-01-03")
+
+    before = kg.esa1.counts.coverage(time, freq="day", cache="use")
+    remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
+    raw = store.raw_path("kaguya", "darts-pds3") / remote_file
+    raw.parent.mkdir(parents=True)
+    _write_type01_pbf_gzip(raw, tmp_path / "scratch.dat")
+    after = kg.esa1.counts.coverage(time, freq="day", cache="use")
+
+    assert before["available_source_files"].to_list() == [0, 0]
+    assert after["available_source_files"].to_list() == [1, 0]
+
+
+def _single_esa1_record_pace() -> PaceData:
+    counts = np.zeros((32, 4, 16), dtype=np.uint16)
+    counts[0, 0, 0] = 5
+    counts[0, 0, 8] = 7
+    record = PaceRecord(type=0x01, index=0, arrays={"cnt": counts})
+    return PaceData(
+        sensor=0,
+        headers=(
+            {
+                "time": datetime(2008, 1, 1, 0, 0, 2, tzinfo=UTC).timestamp(),
+                "mode": 0x14,
+                "type": 0x01,
+                "sensor": 0,
+                "svs_tbl": 0,
+                "sampl_time": 16000,
+                "time_resolution": 16000,
+                "data_quality": 0,
+            },
+        ),
+        records={0x01: (record,)},
+        source_files=(),
+        record_order=(record,),
+    )
+
+
+def _single_esa1_fov_calibration(polar_offset_deg: float) -> PaceCalibration:
+    return PaceCalibration(
+        fov={
+            0: {
+                "az16": np.linspace(0.0, 360.0, 16, endpoint=False),
+                "az64": np.linspace(0.0, 360.0, 64, endpoint=False),
+                "ene": np.broadcast_to(np.arange(32, dtype=float), (8, 32)).copy(),
+                "pol4": np.full((8, 32, 4), polar_offset_deg),
+                "pol16": np.full((8, 32, 16), polar_offset_deg),
+            }
+        }
+    )
 
 
 def _write_type01_pbf(

@@ -6,6 +6,8 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
+from sopran.core.availability import Availability, MissingUnit
+from sopran.core.errors import BackendError
 from sopran.core.pages import InfoPage
 from sopran.core.schema import InstrumentSchema, VariableSchema
 from sopran.core.time import TimeRange
@@ -23,7 +25,11 @@ RebinReduction = Literal["sum", "mean", "median", "min", "max", "count"]
 
 @dataclass(frozen=True)
 class SopranArray:
-    """Thin variable object for loaded SOPRAN data."""
+    """Thin variable object for loaded SOPRAN data.
+
+    ``availability`` lists the retrieval units of the requested interval that have
+    no data and why (not downloaded, not in the archive, outside coverage, ...).
+    """
 
     name: str
     time: TimeRange
@@ -31,6 +37,13 @@ class SopranArray:
     files: tuple[Path, ...] = ()
     operations: tuple[dict[str, Any], ...] = ()
     xr: Any = None
+    availability: Availability | None = None
+
+    @property
+    def missing(self) -> tuple[MissingUnit, ...]:
+        """Missing retrieval units with reasons (empty when complete or unknown)."""
+
+        return () if self.availability is None else self.availability.missing
 
     @property
     def trange(self) -> TimeRange:
@@ -50,6 +63,8 @@ class SopranArray:
         }
         if self.operations:
             metadata["operations"] = [dict(operation) for operation in self.operations]
+        if self.availability is not None:
+            metadata["availability"] = self.availability.to_metadata()
         return metadata
 
     def info(self) -> InfoPage:
@@ -63,6 +78,8 @@ class SopranArray:
             lines.append(self.schema.description)
         if self.files:
             lines.append(f"files: {len(self.files)}")
+        if self.availability is not None and not self.availability.complete:
+            lines.append(f"availability: {self.availability.summary()}")
         return InfoPage(title=self.name, lines=tuple(lines))
 
     def to_xarray(self) -> Any:
@@ -81,7 +98,10 @@ class SopranArray:
             import numpy as np
             import polars as pl
         except ImportError as exc:
-            raise RuntimeError("polars is required for SopranArray.to_polars()") from exc
+            raise BackendError(
+                "polars is required for SopranArray.to_polars(). "
+                'Install it with: pip install "sopran[kaguya]"'
+            ) from exc
 
         array = self.to_xarray()
         values = np.asarray(array.values)
@@ -968,9 +988,9 @@ def _prominent_peak_indices(row: Any, np: Any, *, min_prominence: float | None) 
     try:
         from scipy.signal import find_peaks  # type: ignore[import-untyped]
     except ImportError as exc:
-        raise RuntimeError(
+        raise BackendError(
             "scipy is required for peak_trace(method='prominence'). "
-            "Use method='max' or install sopran[full]."
+            'Use method=\'max\' or install it with: pip install "sopran[analysis]"'
         ) from exc
     finite_row = np.asarray(row, dtype=float)
     finite_row = np.where(np.isfinite(finite_row), finite_row, -np.inf)

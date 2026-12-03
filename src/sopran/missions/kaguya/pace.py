@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import gzip
 import importlib
-import os
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -11,6 +10,8 @@ from typing import Any, Literal, TextIO, cast
 
 import numpy as np
 
+from sopran.core.config import current_session_config
+from sopran.core.errors import BackendError, ConfigError
 from sopran.missions.kaguya.sensors import normalize_sensor, normalize_sensors
 
 SENSOR_NAMES = {
@@ -33,6 +34,10 @@ SENSOR_IDS = {
     "IMA": 2,
     "IEA": 3,
 }
+
+# Uniform detector efficiency, as in SPEDAS kgy_esa{1,2}_get3d.pro
+# ("eff = replicate(0.6, ...) ;- to be replaced by eff tbl").
+PACE_DEFAULT_EFFICIENCY = 0.6
 
 SENSOR_RAM_COUNTS = {
     0: 8,
@@ -145,7 +150,11 @@ PBF_SPECS = {
 
 PbfSpec = tuple[tuple[str, str, tuple[int, ...]], ...]
 PaceBackend = Literal["auto", "python", "rust"]
-NATIVE_MODULE_NAMES = ("sopran._native", "sopran_native")
+# Decoder that actually produced a PaceData; ``auto`` resolves to one of these.
+PaceDecoder = Literal["python", "rust"]
+NATIVE_MODULE_NAME = "sopran._native"
+# ``spn.config.use(backends={"pace": ...})`` and ``[backends] pace = ...`` select the decoder.
+PACE_BACKEND_CONFIG_KEY = "pace"
 
 
 @dataclass(frozen=True)
@@ -162,6 +171,8 @@ class PaceData:
     records: dict[int, tuple[PaceRecord, ...]]
     source_files: tuple[Path, ...]
     record_order: tuple[PaceRecord, ...]
+    # Decoder that read the PBF files; ``None`` for records built in memory.
+    backend: PaceDecoder | None = None
 
     @property
     def sensor_name(self) -> str:
@@ -202,23 +213,22 @@ def read_pace_pbf(
     *,
     backend: PaceBackend | None = None,
 ) -> PaceData:
-    """Read KAGUYA PACE PBF binary records from one or more local files."""
+    """Read KAGUYA PACE PBF binary records from one or more local files.
 
-    resolved_backend = _resolve_pace_backend(backend)
+    ``backend="rust"`` decodes with the bundled ``sopran._native`` extension and
+    raises :class:`~sopran.core.errors.BackendError` when it is not installed.
+    ``"python"`` uses the reference decoder. ``"auto"`` uses Rust when the
+    extension is installed and Python otherwise. Without ``backend``, the value
+    comes from ``spn.config`` ``backends["pace"]``, else ``"auto"``. The decoder
+    that ran is recorded in :attr:`PaceData.backend`.
+    """
+
+    resolved_backend = resolve_pace_backend(backend)
     paths = _as_paths(files)
-    if resolved_backend == "rust":
-        try:
-            return _read_pace_pbf_native(paths)
-        except ModuleNotFoundError as exc:
-            if _is_missing_native_module(exc):
-                raise RuntimeError(_native_backend_missing_message()) from exc
-            raise
-    if resolved_backend == "auto":
-        try:
-            return _read_pace_pbf_native(paths)
-        except ModuleNotFoundError as exc:
-            if not _is_missing_native_module(exc):
-                raise
+    if resolved_backend in ("rust", "auto"):
+        native = _native_pace_module(required=resolved_backend == "rust")
+        if native is not None:
+            return _read_pace_pbf_native(native, paths)
 
     headers: list[dict[str, Any]] = []
     records_by_type: dict[int, list[PaceRecord]] = {}
@@ -269,45 +279,69 @@ def read_pace_pbf(
         records={key: tuple(value) for key, value in records_by_type.items()},
         source_files=tuple(paths),
         record_order=tuple(record_order),
+        backend="python",
     )
 
 
-def _resolve_pace_backend(backend: PaceBackend | str | None) -> PaceBackend:
-    value = backend or os.environ.get("SOPRAN_PACE_BACKEND") or "auto"
-    if value not in {"auto", "python", "rust"}:
-        raise ValueError("backend must be 'auto', 'python', or 'rust'")
-    return cast(PaceBackend, value)
+def resolve_pace_backend(backend: PaceBackend | str | None = None) -> PaceBackend:
+    """Return the PACE decoder choice: the argument, else ``spn.config``, else ``auto``."""
+
+    if backend is not None:
+        if backend not in {"auto", "python", "rust"}:
+            raise ValueError("backend must be 'auto', 'python', or 'rust'")
+        return cast(PaceBackend, backend)
+    configured = current_session_config().backends.get(PACE_BACKEND_CONFIG_KEY)
+    if configured is None:
+        return "auto"
+    if configured not in {"auto", "python", "rust"}:
+        raise ConfigError(
+            f"backends.{PACE_BACKEND_CONFIG_KEY} must be 'auto', 'python', or 'rust', "
+            f"not {configured!r}"
+        )
+    return cast(PaceBackend, configured)
 
 
-def _read_pace_pbf_native(paths: list[Path]) -> PaceData:
-    native = _import_pace_native()
+def _read_pace_pbf_native(native: Any, paths: list[Path]) -> PaceData:
     payload = cast(dict[str, Any], native.read_pace_pbf([str(path) for path in paths]))
     return _pace_data_from_native(payload, paths)
 
 
+def _native_pace_module(*, required: bool) -> Any | None:
+    """Return ``sopran._native``; ``None`` only when it is absent and not ``required``.
+
+    An installed extension without ``read_pace_pbf`` is a stale build and always
+    raises, so ``auto`` never switches to Python because of a broken extension.
+    """
+
+    try:
+        native = _import_pace_native()
+    except ModuleNotFoundError as exc:
+        if not _is_missing_native_module(exc):
+            raise
+        if required:
+            raise BackendError(_native_backend_missing_message()) from exc
+        return None
+    if not callable(getattr(native, "read_pace_pbf", None)):
+        raise BackendError(
+            f"{NATIVE_MODULE_NAME} does not provide read_pace_pbf; rebuild it with "
+            "`python -m pip install -e .` or use backend='python'."
+        )
+    return native
+
+
 def _import_pace_native() -> Any:
-    missing: ModuleNotFoundError | None = None
-    for module_name in NATIVE_MODULE_NAMES:
-        try:
-            return importlib.import_module(module_name)
-        except ModuleNotFoundError as exc:
-            if not _is_missing_native_module(exc):
-                raise
-            missing = exc
-    if missing is not None:
-        raise missing
-    raise ModuleNotFoundError("No SOPRAN native module names are configured")
+    return importlib.import_module(NATIVE_MODULE_NAME)
 
 
 def _is_missing_native_module(exc: ModuleNotFoundError) -> bool:
-    return exc.name in NATIVE_MODULE_NAMES or (
-        exc.name is None and any(module_name in str(exc) for module_name in NATIVE_MODULE_NAMES)
+    return exc.name == NATIVE_MODULE_NAME or (
+        exc.name is None and NATIVE_MODULE_NAME in str(exc)
     )
 
 
 def _native_backend_missing_message() -> str:
     return (
-        "SOPRAN native module is not installed. Build it with "
+        f"{NATIVE_MODULE_NAME} is not installed. Build it with "
         "`python -m pip install -e .` or `python -m maturin develop --release`, "
         "or use backend='python'."
     )
@@ -341,6 +375,7 @@ def _pace_data_from_native(payload: dict[str, Any], paths: list[Path]) -> PaceDa
         records={key: tuple(value) for key, value in records_by_type.items()},
         source_files=tuple(paths),
         record_order=tuple(record_order),
+        backend="rust",
     )
 
 

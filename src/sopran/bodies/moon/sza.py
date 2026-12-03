@@ -7,6 +7,7 @@ import numpy as np
 
 from sopran.core.errors import BackendError
 from sopran.core.time import spice_utc_string
+from sopran.frames import spice_kernel_context
 from sopran.maps.raster import RasterLayer
 
 
@@ -144,10 +145,9 @@ def spice_sun_vector_from_time(parameters: dict[str, Any]) -> tuple[np.ndarray, 
     abcorr = str(parameters.get("spice_abcorr", "LT+S"))
     kernels = tuple(Path(path) for path in parameters.get("spice_kernels", ()))
     try:
-        for kernel in kernels:
-            spiceypy.furnsh(str(kernel))
-        et = float(spiceypy.utc2et(_time_to_utc_string(time_value)))
-        position, light_time = spiceypy.spkpos(target, et, frame, abcorr, observer)
+        with spice_kernel_context(spiceypy, kernels):
+            et = float(spiceypy.utc2et(_time_to_utc_string(time_value)))
+            position, light_time = spiceypy.spkpos(target, et, frame, abcorr, observer)
     except Exception as exc:
         raise BackendError(
             "SPICE-backed Moon.sza.compute(time=...) failed. Provide compatible "

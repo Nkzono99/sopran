@@ -7,6 +7,7 @@ from sopran.core.alignment import (
     align,
     time_bins,
 )
+from sopran.core.availability import Availability, MissingUnit
 from sopran.core.data import SopranArray, rebin
 from sopran.core.database import Database, ProductRef
 from sopran.core.errors import (
@@ -22,8 +23,10 @@ from sopran.core.errors import (
 )
 from sopran.core.events import EventCatalog
 from sopran.core.loaders import load
+from sopran.core.matching import MatchResult, match
 from sopran.core.pages import GuidePage, InfoPage
 from sopran.core.pipeline import Pipeline, PipelinePlan, PipelineResult, PipelineStage
+from sopran.core.plan import LoadPlan, PlannedFile
 from sopran.core.plotting import (
     PlotArtifact,
     PlotItem,
@@ -38,9 +41,11 @@ from sopran.core.plotting import (
     spectrogram,
     stack,
 )
+from sopran.core.positions import Positions
 from sopran.core.resampling import ResampleLikeMethod, resample_like
 from sopran.core.schema import InstrumentSchema, VariableSchema, validate_schema
 from sopran.core.store import Store
+from sopran.core.tables import SopranTables
 from sopran.core.time import TimeRange, day, month, period, year
 from sopran.core.view import View, ViewContext, ViewSelection, view
 
@@ -48,6 +53,7 @@ __all__ = [
     "GuidePage",
     "InfoPage",
     "AlignmentResult",
+    "Availability",
     "BackendError",
     "ConfigError",
     "Database",
@@ -58,22 +64,28 @@ __all__ = [
     "FeatureMatrix",
     "EventCatalog",
     "InstrumentSchema",
+    "LoadPlan",
+    "MatchResult",
+    "MissingUnit",
     "Pipeline",
     "PipelineError",
     "PipelinePlan",
     "PipelineResult",
     "PipelineStage",
+    "PlannedFile",
     "PlotArtifact",
     "PlotItem",
     "PlotOverlay",
     "PlotPlan",
     "PlotResult",
     "PlotStack",
+    "Positions",
     "QuicklookResult",
     "ResampleLikeMethod",
     "SampleSpec",
     "SampleTable",
     "SopranArray",
+    "SopranTables",
     "Store",
     "ProductRef",
     "SchemaError",
@@ -88,6 +100,7 @@ __all__ = [
     "day",
     "load",
     "line",
+    "match",
     "histogram",
     "lines",
     "month",

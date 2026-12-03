@@ -12,6 +12,7 @@ import sopran as spn
 from sopran import Store
 from sopran.core.errors import DatasetNotFoundError
 from sopran.missions.kaguya import read_lrs_public
+from sopran.missions.kaguya.mission import LrsInstrument
 from sopran.missions.kaguya.schema import KAGUYA_LRS_SCHEMA
 
 
@@ -19,31 +20,31 @@ def test_kaguya_lrs_query_builds_npw_and_wfc_public_paths(tmp_path) -> None:
     kg = spn.Kaguya(store=Store(tmp_path / "store"))
     time = spn.period("2008-04-01T00:30:00Z", "2008-04-01T04:10:00Z")
 
-    assert kg.lrs.remote_files("2008-03-10", kind="NPW") == [
+    assert kg.lrs.provider_paths(spn.day("2008-03-10"), kind="NPW") == [
         "sln-l-lrs-5-npw-spectrum-v1.0/20080310/data/LRS_NPW_V010_20080310.cdf"
     ]
-    assert kg.lrs.remote_files(time.start, time.stop, kind="WFC") == [
+    assert kg.lrs.provider_paths(time, kind="WFC") == [
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/LRS_WFC_V010_20080401000000.cdf",
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/LRS_WFC_V010_20080401020000.cdf",
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/LRS_WFC_V010_20080401040000.cdf",
     ]
-    assert kg.lrs.remote_files(
+    assert kg.lrs.provider_paths(spn.period(
         datetime(2008, 4, 1, 0, 0, tzinfo=UTC),
-        datetime(2008, 4, 1, 2, 0, tzinfo=UTC),
+        datetime(2008, 4, 1, 2, 0, tzinfo=UTC)),
         kind="WFC",
     ) == [
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/LRS_WFC_V010_20080401000000.cdf"
     ]
-    assert kg.lrs.remote_files(
+    assert kg.lrs.provider_paths(spn.period(
         datetime(2008, 4, 1, 1, 0, tzinfo=UTC),
-        datetime(2008, 4, 1, 1, 30, tzinfo=UTC),
+        datetime(2008, 4, 1, 1, 30, tzinfo=UTC)),
         kind="WFC",
     ) == [
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/LRS_WFC_V010_20080401000000.cdf"
     ]
-    assert kg.lrs.remote_files(
+    assert kg.lrs.provider_paths(spn.period(
         datetime(2008, 4, 1, 1, 30, tzinfo=UTC),
-        datetime(2008, 4, 1, 2, 10, tzinfo=UTC),
+        datetime(2008, 4, 1, 2, 10, tzinfo=UTC)),
         kind="WFC",
     ) == [
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/LRS_WFC_V010_20080401000000.cdf",
@@ -54,7 +55,7 @@ def test_kaguya_lrs_query_builds_npw_and_wfc_public_paths(tmp_path) -> None:
 def test_kaguya_lrs_npw_endpoint_loads_cdf_and_filters_half_open_time(tmp_path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-lrs-5-npw-spectrum-v1.0/20080401/data/LRS_NPW_V010_20080401.cdf"
-    path = store.raw_path("kaguya", "pds3") / remote_file
+    path = store.raw_path("kaguya", "darts-pds3") / remote_file
     _write_npw_cdf(path)
     kg = spn.Kaguya(store=store, download="never")
     time = spn.period("2008-04-01T00:00:00Z", "2008-04-01T00:02:00Z")
@@ -95,7 +96,7 @@ def test_kaguya_lrs_wfc_derived_products_match_spedas_formulas(tmp_path) -> None
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/"
         "LRS_WFC_V010_20080401000000.cdf"
     )
-    path = store.raw_path("kaguya", "pds3") / remote_file
+    path = store.raw_path("kaguya", "darts-pds3") / remote_file
     _write_wfc_cdf(path)
     kg = spn.Kaguya(store=store, download="never")
     time = spn.period("2008-04-01T00:00:00Z", "2008-04-01T00:03:00Z")
@@ -133,7 +134,7 @@ def test_kaguya_lrs_wfc_decodes_pdc_ti_and_masks_sparse_pad_records(tmp_path) ->
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/"
         "LRS_WFC_V010_20080401000000.cdf"
     )
-    path = store.raw_path("kaguya", "pds3") / remote_file
+    path = store.raw_path("kaguya", "darts-pds3") / remote_file
     pdc_words = np.asarray(
         [[0x6505, 0xB505, 0x4603], [65534, 0, 65534], [0x6505, 0xB505, 0x460D]],
         dtype=np.uint16,
@@ -176,7 +177,7 @@ def test_kaguya_lrs_wfc_pdc_ti_words_cache_round_trip(tmp_path) -> None:
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/"
         "LRS_WFC_V010_20080401000000.cdf"
     )
-    path = store.raw_path("kaguya", "pds3") / remote_file
+    path = store.raw_path("kaguya", "darts-pds3") / remote_file
     _write_wfc_cdf(path)
     kg = spn.Kaguya(store=store, download="never")
     time = spn.period("2008-04-01T00:00:00Z", "2008-04-01T00:03:00Z")
@@ -239,9 +240,9 @@ def test_kaguya_lrs_load_all_preserves_independent_frequency_grids(tmp_path) -> 
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/"
         "LRS_WFC_V010_20080401000000.cdf"
     )
-    _write_npw_cdf(store.raw_path("kaguya", "pds3") / npw_remote)
+    _write_npw_cdf(store.raw_path("kaguya", "darts-pds3") / npw_remote)
     _write_wfc_cdf(
-        store.raw_path("kaguya", "pds3") / wfc_remote,
+        store.raw_path("kaguya", "darts-pds3") / wfc_remote,
         frequency=np.asarray([100.0, 200.0], dtype=float),
         values=np.asarray([[50.0, 55.0], [60.0, 65.0], [70.0, 75.0]], dtype=float),
     )
@@ -268,18 +269,18 @@ def test_kaguya_lrs_partial_missing_files_respect_missing_error(tmp_path) -> Non
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/"
         "LRS_WFC_V010_20080401000000.cdf"
     )
-    _write_wfc_cdf(store.raw_path("kaguya", "pds3") / remote_file)
+    _write_wfc_cdf(store.raw_path("kaguya", "darts-pds3") / remote_file)
     kg = spn.Kaguya(store=store, download="never")
     time = spn.period("2008-04-01T00:00:00Z", "2008-04-01T04:00:00Z")
 
-    with pytest.raises(FileNotFoundError, match="LRS WFC"):
+    with pytest.raises(DatasetNotFoundError, match="download='never'"):
         kg.lrs.load(time, kind="WFC", missing="error")
 
-    with pytest.warns(UserWarning, match="Missing KAGUYA LRS WFC raw files"):
+    with pytest.warns(UserWarning, match="download='never'"):
         data = kg.lrs.load(time, kind="WFC", missing="warn")
 
-    assert data.missing_reason is not None
-    assert "LRS_WFC_V010_20080401020000.cdf" in data.missing_reason
+    assert data.availability is not None and not data.availability.complete
+    assert data.availability.missing[0].provider_path.endswith("LRS_WFC_V010_20080401020000.cdf")
 
 
 def test_kaguya_lrs_missing_empty_data_respects_requested_kind(tmp_path) -> None:
@@ -301,11 +302,11 @@ def test_kaguya_lrs_endpoint_does_not_cache_partial_missing_data(tmp_path) -> No
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/"
         "LRS_WFC_V010_20080401000000.cdf"
     )
-    _write_wfc_cdf(store.raw_path("kaguya", "pds3") / remote_file)
+    _write_wfc_cdf(store.raw_path("kaguya", "darts-pds3") / remote_file)
     kg = spn.Kaguya(store=store, download="never")
     time = spn.period("2008-04-01T00:00:00Z", "2008-04-01T04:00:00Z")
 
-    with pytest.warns(UserWarning, match="Missing KAGUYA LRS WFC raw files"):
+    with pytest.warns(UserWarning, match="download='never'"):
         power = kg.lrs.wfc_ey_power_spectral_density.load(
             time,
             cache="use",
@@ -323,7 +324,7 @@ def test_kaguya_lrs_wfc_coverage_counts_only_wfc_remote_files(tmp_path) -> None:
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/"
         "LRS_WFC_V010_20080401000000.cdf"
     )
-    _write_wfc_cdf(store.raw_path("kaguya", "pds3") / remote_file)
+    _write_wfc_cdf(store.raw_path("kaguya", "darts-pds3") / remote_file)
     kg = spn.Kaguya(store=store, download="never")
 
     coverage = kg.lrs.wfc_gain.coverage(spn.day("2008-04-01"), cache="never")
@@ -333,28 +334,17 @@ def test_kaguya_lrs_wfc_coverage_counts_only_wfc_remote_files(tmp_path) -> None:
     assert row["available_source_files"] == 1
 
 
-def test_kaguya_lrs_download_404_uses_missing_policy(tmp_path) -> None:
-    class MissingSource:
-        def __init__(self, root: Path) -> None:
-            self.root = root
-
-        def local_path(self, remote_file: str) -> Path:
-            return self.root / remote_file
-
-        def remote_url(self, remote_file: str) -> str:
-            return f"https://example.invalid/{remote_file}"
-
-        def download(self, remote_file: str, *, overwrite: bool = False) -> Path:
-            raise HTTPError(self.remote_url(remote_file), 404, "not found", hdrs=None, fp=None)
-
-    source = MissingSource(tmp_path / "raw")
-    kg = spn.Kaguya(store=Store(tmp_path / "store"), source=source, download="missing")
-
-    with pytest.warns(UserWarning, match="No local KAGUYA LRS NPW raw files"):
+def test_kaguya_lrs_download_404_uses_missing_policy(tmp_path, monkeypatch) -> None:
+    from sopran.core import archive
+    def missing(url, **kwargs):
+        raise HTTPError(url, 404, "Not Found", None, None)
+    monkeypatch.setattr(archive, "urlopen", missing)
+    kg = spn.Kaguya(store=Store(tmp_path), download="missing")
+    with pytest.warns(UserWarning, match="provider has no file"):
         data = kg.lrs.load(spn.day("2008-04-01"), kind="NPW", missing="warn")
 
     assert data.files == ()
-    assert data.missing_reason is not None
+    assert data.availability is not None and not data.availability.complete
 
 
 def test_kaguya_lrs_wfc_field_uses_high_frequency_band_correction(tmp_path) -> None:
@@ -366,7 +356,7 @@ def test_kaguya_lrs_wfc_field_uses_high_frequency_band_correction(tmp_path) -> N
     frequency = np.arange(1.0, 130.0)
     values = np.full((3, 129), 60.0, dtype=float)
     _write_wfc_cdf(
-        store.raw_path("kaguya", "pds3") / remote_file,
+        store.raw_path("kaguya", "darts-pds3") / remote_file,
         frequency=frequency,
         values=values,
     )
@@ -386,7 +376,7 @@ def test_kaguya_lrs_wfc_power_uses_nonzero_bandwidth_for_two_bin_band(tmp_path) 
         "LRS_WFC_V010_20080401000000.cdf"
     )
     _write_wfc_cdf(
-        store.raw_path("kaguya", "pds3") / remote_file,
+        store.raw_path("kaguya", "darts-pds3") / remote_file,
         frequency=np.asarray([10.0, 20.0], dtype=float),
         values=np.full((3, 2), 60.0, dtype=float),
     )
@@ -405,7 +395,7 @@ def test_kaguya_lrs_endpoint_uses_store_cache(tmp_path) -> None:
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/"
         "LRS_WFC_V010_20080401000000.cdf"
     )
-    path = store.raw_path("kaguya", "pds3") / remote_file
+    path = store.raw_path("kaguya", "darts-pds3") / remote_file
     _write_wfc_cdf(path)
     kg = spn.Kaguya(store=store, download="never")
     time = spn.period("2008-04-01T00:00:00Z", "2008-04-01T00:03:00Z")
@@ -415,6 +405,8 @@ def test_kaguya_lrs_endpoint_uses_store_cache(tmp_path) -> None:
     cached = kg.lrs.wfc_ey_power_spectral_density.load(time, cache="use")
 
     np.testing.assert_allclose(cached.to_xarray().values, first.to_xarray().values)
+    assert first.files == (path,)
+    assert cached.files == first.files
     np.testing.assert_allclose(
         cached.to_xarray().coords["frequency"].values,
         np.asarray([10.0, 20.0, 30.0]),
@@ -424,6 +416,7 @@ def test_kaguya_lrs_endpoint_uses_store_cache(tmp_path) -> None:
     record = store.dataset(
         "kaguya.lrs.wfc_ey_power_spectral_density",
         layer="features",
+        variant_id=store.datasets(layer="features").row(0, named=True)["variant_id"],
     )
     manifest = record.manifest()
     assert manifest["storage_layout"]["layout"] == "array"
@@ -438,13 +431,28 @@ def test_kaguya_lrs_endpoint_uses_store_cache(tmp_path) -> None:
     )
 
 
+def test_kaguya_lrs_cache_variant_follows_kind_and_product_version(tmp_path) -> None:
+    kg = spn.Kaguya(store=Store(tmp_path / "store"), download="never")
+    newer = LrsInstrument(kg, version="020")
+
+    assert kg.lrs.wfc_ey_power_spectral_density.cache_variant_id().startswith("wfc_v010_in")
+    assert kg.lrs.npw_rx1.cache_variant_id().startswith("npw_v010_in")
+    assert newer.wfc_ey_power_spectral_density.cache_variant_id().startswith("wfc_v020_in")
+    assert newer.wfc_ey_power_spectral_density.cache_variant() == {
+        "source": "kaguya.lrs.darts_pds3",
+        "kind": "WFC",
+        "lrs_version": "020",
+        "lrs_files": [],
+    }
+
+
 def test_kaguya_lrs_cold_empty_cache_preserves_frequency_grid(tmp_path) -> None:
     store = Store(tmp_path / "store")
     remote_file = (
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/"
         "LRS_WFC_V010_20080401000000.cdf"
     )
-    path = store.raw_path("kaguya", "pds3") / remote_file
+    path = store.raw_path("kaguya", "darts-pds3") / remote_file
     _write_wfc_cdf(path)
     kg = spn.Kaguya(store=store, download="never")
     time = spn.period("2008-04-01T00:00:30Z", "2008-04-01T00:00:45Z")
@@ -462,6 +470,7 @@ def test_kaguya_lrs_cold_empty_cache_preserves_frequency_grid(tmp_path) -> None:
     record = store.dataset(
         "kaguya.lrs.wfc_ey_power_spectral_density",
         layer="features",
+        variant_id=store.datasets(layer="features").row(0, named=True)["variant_id"],
     )
     assert record.manifest()["parameters"]["coordinates"]["frequency"] == [
         10.0,
@@ -478,7 +487,7 @@ def test_kaguya_lrs_cache_reuses_subsecond_coverage_for_second_boundary_query(
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/"
         "LRS_WFC_V010_20080401000000.cdf"
     )
-    path = store.raw_path("kaguya", "pds3") / remote_file
+    path = store.raw_path("kaguya", "darts-pds3") / remote_file
     _write_wfc_cdf(path)
     kg = spn.Kaguya(store=store, download="never")
     cached_window = spn.period(
@@ -501,7 +510,7 @@ def test_kaguya_lrs_spectrogram_can_refresh_store_cache(tmp_path) -> None:
         "sln-l-lrs-4-wfc-spectrum-v1.0/20080401/data/"
         "LRS_WFC_V010_20080401000000.cdf"
     )
-    path = store.raw_path("kaguya", "pds3") / remote_file
+    path = store.raw_path("kaguya", "darts-pds3") / remote_file
     _write_wfc_cdf(path)
     kg = spn.Kaguya(store=store, download="never")
     time = spn.period("2008-04-01T00:00:00Z", "2008-04-01T00:03:00Z")
@@ -523,7 +532,7 @@ def test_kaguya_lrs_spectrogram_can_refresh_store_cache(tmp_path) -> None:
 def test_kaguya_lrs_endpoint_cache_policy_can_be_disabled(tmp_path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-lrs-5-npw-spectrum-v1.0/20080401/data/LRS_NPW_V010_20080401.cdf"
-    _write_npw_cdf(store.raw_path("kaguya", "pds3") / remote_file)
+    _write_npw_cdf(store.raw_path("kaguya", "darts-pds3") / remote_file)
     kg = spn.Kaguya(store=store, download="never")
     time = spn.period("2008-04-01T00:00:00Z", "2008-04-01T00:02:00Z")
 

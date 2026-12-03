@@ -14,6 +14,7 @@ def read_tsunakawa_svm_text(
     *,
     source: str,
     body: str = "moon",
+    frame: str = "Moon body-fixed",
     metadata: dict[str, Any] | None = None,
 ) -> RasterLayer:
     source_path = Path(path)
@@ -36,6 +37,7 @@ def read_tsunakawa_svm_text(
         source=source,
         units="nT",
         body=body,
+        frame=frame,
         path=source_path,
         metadata={
             "model": "tsunakawa2015",
@@ -51,6 +53,7 @@ def read_tsunakawa_svm_npy(
     source: str,
     resolution_ppd: int = 5,
     body: str = "moon",
+    frame: str = "Moon body-fixed",
     metadata: dict[str, Any] | None = None,
 ) -> RasterLayer:
     source_path = Path(path)
@@ -68,6 +71,7 @@ def read_tsunakawa_svm_npy(
         source=source,
         units="nT",
         body=body,
+        frame=frame,
         path=source_path,
         metadata={
             "model": "tsunakawa2015",
@@ -92,6 +96,7 @@ def read_ravat2020_grid(
     component: str = "total",
     source: str,
     body: str = "moon",
+    frame: str = "Moon body-fixed",
     metadata: dict[str, Any] | None = None,
 ) -> RasterLayer:
     """Read the Ravat et al. (2020) surface field grid for one field component.
@@ -135,6 +140,7 @@ def read_ravat2020_grid(
         source=source,
         units="nT",
         body=body,
+        frame=frame,
         path=source_path,
         metadata={
             "model": "ravat2020",

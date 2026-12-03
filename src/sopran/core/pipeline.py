@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
 
-from sopran.core.errors import PipelineError
+from sopran.core.errors import ConfigError, PipelineError
 from sopran.core.time import TimeRange
 
 PipelineRunMode = Literal["create", "append", "replace"]
@@ -266,7 +266,7 @@ class Pipeline:
         if on_error not in ("fail", "continue"):
             raise ValueError("on_error must be 'fail' or 'continue'")
         if download not in (None, "never", "missing", "always"):
-            raise ValueError("download must be 'never', 'missing', or 'always'")
+            raise ConfigError(f"download must be 'never', 'missing', or 'always'; got {download!r}")
         if resume and mode != "create":
             raise ValueError("resume=True requires mode='create'")
         if only_failed and mode != "create":

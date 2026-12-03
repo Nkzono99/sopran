@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 from sopran.core.errors import FrameTransformError
-from sopran.core.time import spice_utc_string
+from sopran.core.time import normalize_time_scale, spice_utc_string
 
 _FRAME_ALIASES = {
     "GSE": "GSE",
@@ -17,6 +17,47 @@ _FRAME_ALIASES = {
     "MOONME": "MOON_ME",
     "SSE": "SSE",
 }
+#: Origin that SOPRAN position vectors in each frame are measured from. SPICE frames
+#: define axes only; SOPRAN products label positions as geocentric (GSE, GSM, SM) or
+#: selenocentric (SSE, SEL, Moon body-fixed), so a change between these groups moves
+#: the origin as well as rotating the axes.
+_FRAME_ORIGINS = {
+    "GSE": "EARTH",
+    "GSM": "EARTH",
+    "SM": "EARTH",
+    "SSE": "MOON",
+    "SEL": "MOON",
+    "MOON_ME": "MOON",
+    "MOON_PA": "MOON",
+    "MOON_ME_DE421": "MOON",
+    "MOON_PA_DE421": "MOON",
+    "IAU_MOON": "MOON",
+}
+#: Length units of position vectors, as factors to kilometres.
+_LENGTH_UNITS_KM = {"km": 1.0, "m": 1.0e-3}
+#: Length units that mark positions but have no fixed kilometre factor here.
+_OTHER_LENGTH_UNITS = {"re", "r_e", "rm", "r_m", "rl", "r_l", "au"}
+#: SPICE frame kernel shipped with SOPRAN that defines SSE and GSE (and the ecliptic
+#: of date they use); loaded automatically when a transform involves them.
+SOPRAN_FRAME_KERNEL = Path(__file__).with_name("sopran_frames.tf")
+_SOPRAN_SPICE_FRAMES = frozenset({"SSE", "GSE", "SOPRAN_ECLIPDATE"})
+#: Frames SPICE knows without mission kernels: built-in frames, the NAIF generic lunar
+#: frame kernels (``moon_spice_kernels``) and SOPRAN's own kernel.
+_SPICE_FRAMES = frozenset(
+    {
+        "J2000",
+        "ECLIPJ2000",
+        "IAU_EARTH",
+        "IAU_MOON",
+        "MOON_ME",
+        "MOON_PA",
+        "MOON_ME_DE421",
+        "MOON_PA_DE421",
+        *_SOPRAN_SPICE_FRAMES,
+    }
+)
+#: Product labels that name no single frame definition; transforms refuse them.
+_UNDEFINED_FRAME_LABELS = frozenset({"SEL", "MOON_BODY_FIXED"})
 _KNOWN_BACKENDS = ("spiceypy", "astropy", "spacepy")
 _IMPLEMENTED_BACKENDS = ("identity", "spiceypy")
 _PLANNED_BACKENDS = ("astropy", "spacepy")
@@ -64,7 +105,7 @@ class FrameTransformPlan:
             "target_frame": self.target_frame,
             "backend": self.backend,
             "time_scale": self.time_scale,
-            "spice_kernels": [path.as_posix() for path in self.spice_kernels],
+            "spice_kernels": [_kernel_label(path) for path in self.spice_kernels],
             "status": self.status,
             "backend_available": _backend_available(self.backend),
         }
@@ -74,10 +115,16 @@ class FrameTransformPlan:
 class FrameContext:
     """Coordinate-frame context for SOPRAN products.
 
-    This is intentionally a thin adapter boundary. Kernel-backed and
-    model-backed transforms are delegated to established libraries in later
-    implementations; the current implementation records provenance and supports
-    identity transforms.
+    Transforms are delegated to established libraries and recorded as provenance.
+    Identity transforms need no backend; other frame pairs use SPICE through
+    ``spiceypy`` with the kernels given in ``spice_kernels``. ``time_scale`` names
+    the time scale of the input times (``utc``, ``tdb`` or ``tt``).
+
+    Arrays are rotated as free vectors. Position arrays (length units) are also
+    moved to the origin of the target frame when it differs from their own, for
+    example from geocentric GSE to selenocentric SSE; this needs a planetary
+    ephemeris kernel. GSE, GSM and SM conversions among themselves are planned for
+    ``spacepy`` and raise :class:`FrameTransformError` until then.
     """
 
     spice_kernels: tuple[str | Path, ...] = ()
@@ -90,7 +137,7 @@ class FrameContext:
             "spice_kernels",
             tuple(Path(path) for path in self.spice_kernels),
         )
-        object.__setattr__(self, "time_scale", self.time_scale.lower())
+        object.__setattr__(self, "time_scale", normalize_time_scale(self.time_scale))
 
     def metadata(self) -> dict[str, Any]:
         return {
@@ -117,12 +164,19 @@ class FrameContext:
         selected_backend = "identity" if source == target else backend or self.default_backend
         if selected_backend is None:
             selected_backend = _default_backend_for(source, target)
+        kernels = self._spice_kernels
+        if (
+            selected_backend == "spiceypy"
+            and {source, target} & _SOPRAN_SPICE_FRAMES
+            and SOPRAN_FRAME_KERNEL not in kernels
+        ):
+            kernels = (*kernels, SOPRAN_FRAME_KERNEL)
         return FrameTransformPlan(
             source_frame=source,
             target_frame=target,
             backend=selected_backend,
             time_scale=self.time_scale,
-            spice_kernels=self._spice_kernels,
+            spice_kernels=kernels,
             status=_transform_plan_status(source, target, selected_backend),
         )
 
@@ -183,6 +237,13 @@ class FrameContext:
             return out.reshape(3) if input_was_vector else out
 
         plan = self.plan(source, target, backend=backend)
+        undefined = sorted({source, target} & _UNDEFINED_FRAME_LABELS)
+        if undefined:
+            raise FrameTransformError(
+                f"{', '.join(undefined)} names no single frame definition, so {source} -> "
+                f"{target} cannot be computed. Relabel the data with its defining frame "
+                "(for example MOON_ME or MOON_PA) first."
+            )
         if plan.backend != "spiceypy":
             raise FrameTransformError(
                 f"Frame transform requires a vector backend for {source} -> {target}; "
@@ -262,17 +323,36 @@ def _vector_array_transform(
         raise FrameTransformError(
             f"Frame transform requires time coordinates: {plan.source_frame} -> {plan.target_frame}"
         )
+    times = xr_array.coords["time"].values
+    source_attrs = dict(getattr(xr_array, "attrs", {}))
+    units = array.schema.units or source_attrs.get("units")
+    origins = _position_origins(units, source_attrs, plan)
     transformed_values = context.transform_vectors(
         values,
-        times=xr_array.coords["time"].values,
+        times=times,
         source_frame=plan.source_frame,
         target_frame=plan.target_frame,
         backend=backend,
     )
+    parameters = plan.metadata()
+    if origins is not None:
+        source_origin, target_origin = origins
+        shifted = source_origin != target_origin
+        if shifted:
+            km_per_unit = _LENGTH_UNITS_KM[str(units).strip().lower()]
+            offsets = _origin_offsets_spice(times, source_origin, target_origin, plan)
+            transformed_values = transformed_values + offsets / km_per_unit
+        parameters["origin"] = {
+            "source": source_origin,
+            "target": target_origin,
+            "shifted": shifted,
+        }
     transformed = xr_array.copy(data=transformed_values)
     attrs = dict(getattr(transformed, "attrs", {}))
     attrs["frame"] = plan.target_frame
-    attrs["frame_transform"] = plan.metadata()
+    attrs["frame_transform"] = parameters
+    if origins is not None:
+        attrs["origin"] = origins[1]
     transformed.attrs = attrs
     return SopranArray(
         name=array.name,
@@ -283,11 +363,80 @@ def _vector_array_transform(
             *array.operations,
             {
                 "operation": "frame_transform",
-                "parameters": plan.metadata(),
+                "parameters": parameters,
             },
         ),
         xr=transformed,
     )
+
+
+def _position_origins(
+    units: object,
+    attrs: dict[str, Any],
+    plan: FrameTransformPlan,
+) -> tuple[str, str] | None:
+    """Return the source and target origins of a position array, or None for free vectors.
+
+    Arrays in length units are positions. Their origin is ``attrs["origin"]`` when
+    given, else the origin SOPRAN uses for the source frame. The target keeps the
+    source origin unless the target frame implies one.
+    """
+
+    unit = str(units).strip().lower() if units is not None else ""
+    if unit not in _LENGTH_UNITS_KM and unit not in _OTHER_LENGTH_UNITS:
+        return None
+    explicit = attrs.get("origin")
+    source_origin = (
+        str(explicit).strip().upper() if explicit else _FRAME_ORIGINS.get(plan.source_frame)
+    )
+    target_origin = _FRAME_ORIGINS.get(plan.target_frame, source_origin)
+    if source_origin is None or target_origin is None:
+        raise FrameTransformError(
+            f"The origin of position vectors in {plan.source_frame} is unknown, so the "
+            f"transform to {plan.target_frame} cannot tell whether the origin moves. "
+            "Set attrs['origin'] (for example 'EARTH' or 'MOON') on the array."
+        )
+    if source_origin != target_origin and unit not in _LENGTH_UNITS_KM:
+        raise FrameTransformError(
+            f"Moving position vectors from {source_origin} to {target_origin} needs "
+            f"units of km or m; got {units!r}."
+        )
+    return source_origin, target_origin
+
+
+def _origin_offsets_spice(
+    times: Any,
+    source_origin: str,
+    target_origin: str,
+    plan: FrameTransformPlan,
+) -> Any:
+    """Position of ``source_origin`` relative to ``target_origin`` in the target frame, km."""
+
+    import numpy as np
+
+    try:
+        import spiceypy
+    except ImportError as exc:
+        raise FrameTransformError(
+            f"Moving positions from {source_origin} to {target_origin} needs spiceypy "
+            "and a planetary ephemeris kernel."
+        ) from exc
+    time_values = tuple(np.asarray(times).reshape(-1))
+    offsets = np.empty((len(time_values), 3), dtype=float)
+    try:
+        with spice_kernel_context(spiceypy, plan.spice_kernels):
+            for index, time_value in enumerate(time_values):
+                et = _spice_et(spiceypy, time_value, plan.time_scale)
+                position, _light_time = spiceypy.spkpos(
+                    source_origin, et, plan.target_frame, "NONE", target_origin
+                )
+                offsets[index, :] = np.asarray(position, dtype=float)
+    except Exception as exc:
+        raise FrameTransformError(
+            f"SPICE could not place {source_origin} relative to {target_origin} in "
+            f"{plan.target_frame}. Provide leapseconds, planetary ephemeris and frame kernels."
+        ) from exc
+    return offsets
 
 
 def _array_frame(array: Any) -> str | None:
@@ -313,9 +462,24 @@ def _planned_backend_versions() -> dict[str, str | None]:
     return {name: _package_version(name) for name in _PLANNED_BACKENDS}
 
 
+def _kernel_label(path: Path) -> str:
+    """Kernel path for provenance; SOPRAN's own kernel is named by its package path."""
+
+    if path == SOPRAN_FRAME_KERNEL:
+        return "package:sopran/frames/sopran_frames.tf"
+    return path.as_posix()
+
+
 def _transform_plan_status(source_frame: str, target_frame: str, backend: str) -> str:
+    """``applied`` (identity), ``implemented``, ``needs_kernel_frame`` (a frame that only
+    mission kernels define, such as a spacecraft frame), ``planned`` or ``unavailable``."""
+
     if source_frame == target_frame:
         return "applied"
+    if {source_frame, target_frame} & _UNDEFINED_FRAME_LABELS:
+        return "unavailable"
+    if backend == "spiceypy" and not {source_frame, target_frame} <= _SPICE_FRAMES:
+        return "needs_kernel_frame"
     if backend in _IMPLEMENTED_BACKENDS:
         return "implemented"
     if backend in _PLANNED_BACKENDS:
@@ -380,7 +544,7 @@ def _transform_vectors_spice(
                 zip(vectors, times, strict=True)
             ):
                 try:
-                    et = spiceypy.utc2et(_time_to_utc_string(time_value))
+                    et = _spice_et(spiceypy, time_value, plan.time_scale)
                     matrix = np.asarray(
                         spiceypy.pxform(plan.source_frame, plan.target_frame, et)
                     )
@@ -411,8 +575,30 @@ def _time_to_utc_string(value: Any) -> str:
     return spice_utc_string(value)
 
 
+def _spice_et(spiceypy: Any, value: Any, time_scale: str) -> float:
+    """Convert one input time in ``time_scale`` to SPICE ephemeris time (TDB seconds)."""
+
+    text = _time_to_utc_string(value)
+    if time_scale == "utc":
+        return float(spiceypy.utc2et(text))
+    label = {"tdb": "TDB", "tt": "TDT"}[time_scale]
+    calendar = text[: -len(" UTC")] if text.endswith(" UTC") else text
+    return float(spiceypy.str2et(f"{calendar} {label}"))
+
+
+# Imported last: the kernel helpers use the Store layer, which imports nothing from here.
+from sopran.frames.kernels import (  # noqa: E402
+    MOON_SPICE_KERNELS,
+    moon_spice_kernel_plan,
+    moon_spice_kernels,
+)
+
 __all__ = [
+    "MOON_SPICE_KERNELS",
+    "SOPRAN_FRAME_KERNEL",
     "FrameContext",
     "FrameTransformPlan",
+    "moon_spice_kernel_plan",
+    "moon_spice_kernels",
     "normalize_frame",
 ]

@@ -1508,3 +1508,50 @@ def test_sample_table_quality_mask_drops_masked_bins() -> None:
     assert result.to_polars().to_dicts() == [
         {"time": "2008-01-01T00:00:05Z", "sza": 70.0}
     ]
+
+
+def _series(name: str, seconds: list[float], values: list[float]) -> xr.DataArray:
+    times = np.datetime64("2008-01-01T00:00:00") + np.asarray(seconds) * np.timedelta64(1, "s")
+    return xr.DataArray(
+        values, dims=("time",), coords={"time": times.astype("datetime64[ns]")}, name=name
+    )
+
+
+def test_align_aggregates_skip_nan_and_mark_all_nan_bins() -> None:
+    bins = spn.time_bins(
+        spn.period("2008-01-01T00:00:00Z", "2008-01-01T00:00:30Z"), cadence="10s"
+    )
+    power = _series("power", [1, 2, 3, 11, 12], [np.nan, 3.0, 1.0, np.nan, np.nan])
+
+    for method, expected in (("mean", 2.0), ("max", 3.0), ("median", 2.0)):
+        rows = spn.align(power, grid=bins, method=method).to_polars().to_dicts()
+        assert rows[0]["power"] == expected, method
+        assert np.isnan(rows[1]["power"])  # measured, but every sample is NaN
+        assert rows[2]["power"] is None  # no sample at all
+
+
+def test_align_nearest_uses_the_nearest_finite_sample_within_tolerance() -> None:
+    bins = spn.time_bins(
+        spn.period("2008-01-01T00:00:00Z", "2008-01-01T00:00:30Z"), cadence="10s"
+    )
+    sza = _series("sza", [5, 6, 15, 40], [np.nan, 70.0, np.nan, 90.0])
+
+    rows = spn.align(sza, grid=bins, method="nearest", tolerance="2s").to_polars().to_dicts()
+
+    assert rows[0]["sza"] == 70.0
+    assert np.isnan(rows[1]["sza"])
+    assert rows[2]["sza"] is None
+
+
+def test_align_inner_join_drops_bins_with_nan_values() -> None:
+    bins = spn.time_bins(
+        spn.period("2008-01-01T00:00:00Z", "2008-01-01T00:00:20Z"), cadence="10s"
+    )
+    density = _series("density", [5, 15], [1.0, np.nan])
+    speed = _series("speed", [5, 15], [400.0, 410.0])
+
+    aligned = spn.align(density, speed, grid=bins, method="nearest", tolerance="1s", join="inner")
+
+    assert aligned.to_polars().to_dicts() == [
+        {"time": "2008-01-01T00:00:05Z", "density": 1.0, "speed": 400.0}
+    ]

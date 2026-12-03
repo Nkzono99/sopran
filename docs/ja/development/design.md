@@ -22,7 +22,10 @@ SOPRANの公開APIと内部実装を決めるときの基準です。新しい�
   Pipelineでは`run()`・`collect()`・`scan()`・`stream()`です。エンドポイントの`plot(time)`は読み込みを伴う便利な入口で、
   条件を記録して残す成果物には`quicklook()`を使います。
 - **どの階層でも同じ探索の手段を持つ。** `info()`（短い説明）、`guide()`（詳しい説明）、`schema()`（機械可読な定義）、
-  `plan()`（実行前の計画）、`example()`（試せる例）です。
+  `plan()`（実行前の計画）、`example()`（試せる例）です。データ源は`endpoints()`で全エンドポイントを属性のパスつきで返し、
+  `plan()`はどのデータ源でも`LoadPlan`（読むファイルと、それが手元・共有元・配布元のどこにあるか）を返します。
+  `plan()`はローカルのファイルだけを確かめ、配布元へ問い合わせません。この契約は`sopran.core.contract`のProtocolで表し、
+  登録した全データ源を`tests/core/test_source_contract.py`が走査して確かめます。
 - **意味の分かる名前を正式名にする。** `energy_flux`、`magnetic_field`のような名前をドキュメント・図のラベル・スキーマの主表記にし、
   `eflux`、`b`などの短い名前は別名として`info()`に示します。仕様に無い別名は増やしません。
 - **型・単位・座標系・時刻・ビンを付けて返す。** 外部ライブラリとの型の境界を明確にし、`Any`を連鎖させません。
@@ -46,7 +49,12 @@ SOPRANの公開APIと内部実装を決めるときの基準です。新しい�
 - ファイルの探索はStore・レイアウト・取得元を経由し、計算機固有の絶対パスをパッケージに埋め込みません。
 - Storeは`rsync`で運べる形に保ちます。マニフェストとカタログにはルートからの相対パスだけを書き、シャードの付属JSONを正本にします
   （[Storeを別マシンへ運ぶ](../guide/store-sync.md)）。
-- 欠測・ゼロ・未取得・校正の状態・品質フラグを区別して返します。
+- 欠測・ゼロ・未取得・校正の状態・品質フラグを区別して返します。測った値の欠損はNaNとして配列に残し、
+  データそのものが無い取得単位（日・月・ファイル）は、理由（未取得、配布元に無い、観測期間外、記録が無い、手動での入手が必要）を
+  読み込み結果の`availability`に残します。
+- 元ファイルは`raw/<mission>/<provider>/<provider_path>`に置き、`provider_path`は配布元でのパスと一致させます。
+  取得は`ArchiveFiles`に集め、一時ファイルへの書き込み・置き換え・付属JSONへの記録を一か所で行います。
+  配置を変えたときは、ミッションが移行規則を登録し、`sopran-store migrate-raw`で既存のStoreを移します。
 - 保存したデータセットのスキーマは、公開API以上に慎重に変えます。互換性を壊す変更ではスキーマの版を上げます。
 
 ## 依存関係
@@ -93,7 +101,7 @@ Storeのキーを通常のプロダクトと分けます。未公開APIの互換
 | 場所 | 役割 |
 |---|---|
 | `src/sopran/core/` | Store、設定、Project・Case・View、データ型、Pipeline、作図、時刻合わせ |
-| `src/sopran/missions/` | KAGUYA・ARTEMIS・Lunar Prospector・OMNIの読み込み、機器、プロダクトのAPI |
+| `src/sopran/missions/` | KAGUYA・ARTEMIS・Lunar Prospector・OMNI・ACE・Wind・Chandrayaan-1・Chandrayaan-3・Blue Ghost 1・Apollo・LADEE・IM-1の読み込み、機器、プロダクトのAPI |
 | `src/sopran/bodies/moon/` | DEM・影・SVMなどの月面のプロダクト |
 | `src/sopran/frames/`、`src/sopran/maps/` | 座標・時刻の変換、地図の共通の型 |
 | `src/sopran/experimental/` | 明示的にimportする試作 |
@@ -123,6 +131,11 @@ Storeのキーを通常のプロダクトと分けます。未公開APIの互換
 ## 今後の予定
 
 ### マルチ衛星観測と月面データを照合する
+
+時刻と位置による照合は`spn.match`と`spn.Positions`で実装済みです（[複数の観測を照合する](../guide/matching.md)）。
+行ごとに照合元の時刻・時間差・共通の座標系での位置と距離・照合できなかった理由を残し、
+Blue Ghost 1 LMSとARTEMISの合成データで、時間差と探査機から着陸地点までの距離を確かめています。
+次の項目は、実データでの検証と、照合に加える月面の条件です。
 
 一つの`View`で期間・領域・Storeを共有し、複数の周回機・着陸機・月面マップを読み込めるようにします。
 再利用する期間と領域は`Case`に保存し、観測を組み合わせる条件は解析結果の来歴に記録します。 [期間・領域・解析条件](../guide/views-cases.md)

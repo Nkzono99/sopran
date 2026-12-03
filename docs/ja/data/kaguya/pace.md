@@ -40,7 +40,14 @@ esa1.pace                                   # デコード直後のヘッダー�
 ```
 
 元ファイルを直接デコードするには`sopran.missions.kaguya.read_pace_pbf(files)`を使います。
-デコードはRust拡張で行い、拡張が無い環境ではPythonの参照実装に切り替わります（`backend="auto"`）。
+デコードは`backend`で選びます。既定の`"auto"`は同梱のRust拡張`sopran._native`があればRust、無ければPythonの参照実装を使います。
+`"rust"`は拡張が無いと`BackendError`になり、`"python"`は参照実装だけを使います。
+拡張はあるのに`read_pace_pbf`を持たない古いビルドは、`"auto"`でもPythonへ切り替えずに`BackendError`にします。
+引数を省くと設定の`backends`の`pace`キーに従います（`spn.config.use(backends={"pace": "python"})`、
+`sopran.toml`の`[backends]`に`pace = "python"`）。優先順位は他のバックエンドと同じく、引数 > セッション >
+Projectの`[backends]` > ユーザー設定の`[backends]` > `"auto"`です。ファイルの設定は`spn.kaguya`やViewから使うときに効き、
+`spn.Kaguya()`を直接作るときと`read_pace_pbf`はセッションの設定までを見ます。
+実際に使ったデコーダーは`esa1.pace.backend`（`"rust"`か`"python"`）に残ります。
 
 ## エネルギーフラックスの校正
 
@@ -104,7 +111,12 @@ pas.energy_spectrogram(pitch=(0.0, 30.0), log_color=True)
 | `pitch_bins` | `"native"`（4×16方向の記録は16ビン、16×64方向は32ビン。混在する日は大きい方）、ビン数、またはビン境界 |
 | `min_look_bins` | ピッチ角ビンに入る視線の最小数 |
 | `count_correction` | `"none"`（既定）、`"event"`、`"trash"`、`"event_trash"`。SPEDASの`/cntcorr`に相当する補正 |
-| `cache` | `"use"`なら同じ引数の結果を`features`層に保存して再利用する |
+| `cache` | `"use"`なら同じ設定の結果を`features`層に保存して再利用する |
+
+キャッシュの区別（variant）は、上の引数、磁場、校正テーブル（FOV・INFO）の内容、検出効率、PBFの版から作ります。
+校正テーブルを取り直したり別の`calibration`を渡したりすると、別の結果として計算し直します。
+元のPBFファイルの中身は区別に含めないので、同じ版のファイルを取り直したときは`cache="refresh"`を使ってください。
+結果の`attrs["backend"]`にはピッチ角の集計、`attrs["pace_backend"]`にはデコードに使ったバックエンドが入ります。
 
 `count_correction="trash"`は、捨てられたカウント（trash counter）を方位方向に配り直し、`"event"`は隣り合う
 エネルギーの組をイベントカウンターに合わせて拡大します。補正は倍率として別に持ち、生のカウントは整数のまま残します。

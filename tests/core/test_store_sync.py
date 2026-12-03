@@ -195,6 +195,65 @@ def test_file_references_and_kernel_tokens_do_not_depend_on_location(tmp_path) -
     assert _path_tuple_token((inside,)) != _path_tuple_token((outside,))
 
 
+def test_verify_dataset_accepts_absolute_external_sources_of_old_manifests(tmp_path) -> None:
+    store = Store(tmp_path / "store")
+    kernel = tmp_path / "kernels" / "naif0012.tls"
+    kernel.parent.mkdir()
+    kernel.write_text("kernel")
+    record = _write_day(store, "2008-02-01")
+    manifest = record.manifest()
+    manifest["source_files"] = [str(kernel)]  # what earlier versions wrote
+    record.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    assert store.dataset_source_files(DATASET, layer="normalized") == ()
+    assert store.verify_dataset(DATASET, layer="normalized")
+
+
+def test_external_source_files_are_recorded_by_content_without_paths(tmp_path) -> None:
+    store = Store(tmp_path / "store")
+    raw = store.raw_path("kaguya", "lmag.dat")
+    raw.parent.mkdir(parents=True)
+    raw.write_text("lmag")
+    store.register_raw_file(raw, mission="kaguya", provider="darts")
+    kernel = tmp_path / "kernels" / "naif0012.tls"
+    kernel.parent.mkdir()
+    kernel.write_text("kernel")
+    record = _write_day(store, "2008-02-01", source_files=(str(raw), str(kernel)))
+    _write_day(store, "2008-02-02", source_files=(str(kernel), str(tmp_path / "gone.bsp")))
+
+    manifest = record.manifest()
+    assert manifest["source_files"] == ["raw/kaguya/lmag.dat"]
+    assert manifest["external_source_files"] == [
+        file_content_reference(kernel),
+        {"name": "gone.bsp", "checksum": None, "size_bytes": None},
+    ]
+    assert tmp_path.name not in record.manifest_path.read_text(encoding="utf-8")
+    assert store.verify_dataset(DATASET, layer="normalized")
+    raw.write_text("changed")
+    assert not store.verify_dataset(DATASET, layer="normalized")
+
+
+def test_sync_list_skips_temporary_and_backup_raw_files(tmp_path) -> None:
+    store = Store(tmp_path / "store")
+    directory = store.raw_path("omni")
+    directory.mkdir(parents=True)
+    for name in (
+        "omni2_2008.dat",
+        "omni2_2008.dat.sopran.json",
+        "omni2_2009.dat.x1y2.sopran-tmp",
+        "omni2_2008.dat.sopran-bak0",
+    ):
+        (directory / name).write_text(name)
+    (directory / "partial.sopran-tmp0").mkdir()
+    (directory / "partial.sopran-tmp0" / "part.dat").write_text("partial")
+
+    assert sync.sync_list(store, raw=["omni"]) == [
+        "raw/omni/omni2_2008.dat",
+        "raw/omni/omni2_2008.dat.sopran.json",
+    ]
+    assert sync.sync_list(store, raw=["omni/omni2_2008.dat.sopran-bak0"]) == []
+
+
 def test_cli_lists_and_rebuilds(tmp_path, capsys) -> None:
     store = Store(tmp_path / "store")
     _write_day(store, "2008-02-01")

@@ -56,9 +56,9 @@ art.p1.esa.ion_energy_flux.spectrogram(time, mode="full")
 
 元ファイルは`https://spdf.gsfc.nasa.gov/pub/data/themis/<thb|thc>/l2/<fgm|esa>/YYYY/`にある
 `thb_l2_fgm_YYYYMMDD_vNN.cdf`の形の日別ファイルです。版番号`vNN`は再処理で上がることがあるため、年ごとのディレクトリの一覧から
-その日の最新版を選びます。取得したファイルはStoreの`raw/artemis/themis/<thb|thc>/l2/<fgm|esa>/YYYY/`に置き、
+その日の最新版を選びます。取得したファイルはStoreの`raw/artemis/nasa-spdf/themis/<thb|thc>/l2/<fgm|esa>/YYYY/`に置き、
 取得元とチェックサムを記録します。Storeに同じ日のファイルがあれば、`download="always"`のとき以外は通信しません。
-位置は`l1/state/YYYY/`のLevel 1 CDFを同じ規則で取得し、Storeの`raw/artemis/themis/<thb|thc>/l1/state/`に保存します。
+位置は`l1/state/YYYY/`のLevel 1 CDFを同じ規則で取得し、Storeの`raw/artemis/nasa-spdf/themis/<thb|thc>/l1/state/`に保存します。
 
 | `download` | 動作 |
 |---|---|

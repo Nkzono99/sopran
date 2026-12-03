@@ -22,7 +22,10 @@ def test_schema_reference_markdown_lists_builtin_instrument_schemas() -> None:
     assert "## kaguya / iea" in markdown
     assert "## artemis / fgm" in markdown
     assert "## moon / surface" in markdown
-    assert "| name | dims | units | dtype | frame | aliases | description |" in markdown
+    assert (
+        "| name | dims | units | dtype | frame | time | quality | aliases | description |"
+        in markdown
+    )
     assert "| energy_flux | time, energy, look |" in markdown
     assert "eflux, differential_energy_flux" in markdown
     assert "| magnetic_field | time, component | nT |" in markdown
@@ -69,9 +72,7 @@ def test_schema_reference_cli_supports_write_and_check(tmp_path) -> None:
 
 
 def test_schema_docs_console_script_is_registered() -> None:
-    project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))[
-        "project"
-    ]
+    project = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]
 
     assert project["scripts"]["sopran-schema-docs"] == "sopran.schema_docs:main"
 

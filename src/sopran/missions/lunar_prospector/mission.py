@@ -1,27 +1,26 @@
 from __future__ import annotations
 
-import warnings
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import date
 from difflib import get_close_matches
 from importlib.resources import files
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from sopran.core.archive import ArchiveFiles
+from sopran.core.availability import Availability, MissingMode, MissingUnit, validate_missing_mode
 from sopran.core.config import DownloadMode, resolve_download_mode
+from sopran.core.contract import DataEndpoint
 from sopran.core.data import SopranArray
-from sopran.core.errors import DatasetNotFoundError
 from sopran.core.pages import GuidePage, InfoPage, public_doc_urls
+from sopran.core.plan import LoadPlan, PlannedFile
 from sopran.core.schema import InstrumentSchema, VariableSchema
 from sopran.core.store import Store
-from sopran.core.time import TimeRange
+from sopran.core.time import TimeRange, day_windows
 
 from .files import (
     PPI_VOLUME_URL,
     VOLUMES,
-    LpFileSource,
     lp_provider_path,
     lp_support_path,
     read_energy_bins,
@@ -38,7 +37,6 @@ if TYPE_CHECKING:
     from sopran.core.plotting import PlotItem
     from sopran.core.view import View
 
-MissingMode = Literal["empty", "warn", "error"]
 
 _GUIDE_LANGUAGES = ("ja", "en")
 _PUBLIC_DOC_URLS = public_doc_urls("data/lunar-prospector/")
@@ -49,6 +47,7 @@ LP_MAG_SCHEMA = InstrumentSchema(
     instrument="mag",
     variables=(
         VariableSchema(
+            time_scale="UTC",
             name="magnetic_field",
             aliases=("b",),
             dims=("time", "component"),
@@ -57,6 +56,7 @@ LP_MAG_SCHEMA = InstrumentSchema(
             description="5-s magnetic field in selenocentric solar ecliptic (SSE) coordinates.",
         ),
         VariableSchema(
+            time_scale="UTC",
             name="magnetic_field_sel",
             dims=("time", "component"),
             units="nT",
@@ -64,12 +64,14 @@ LP_MAG_SCHEMA = InstrumentSchema(
             description="5-s magnetic field in selenographic (SEL) Cartesian coordinates.",
         ),
         VariableSchema(
+            time_scale="UTC",
             name="magnetic_field_rms",
             dims=("time",),
             units="nT",
             description="RMS deviation of the field within each 5-s average.",
         ),
         VariableSchema(
+            time_scale="UTC",
             name="position",
             dims=("time", "component"),
             units="km",
@@ -77,6 +79,7 @@ LP_MAG_SCHEMA = InstrumentSchema(
             description="Spacecraft position from the Moon centre in SSE.",
         ),
         VariableSchema(
+            time_scale="UTC",
             name="position_sel",
             dims=("time", "component"),
             units="km",
@@ -90,6 +93,7 @@ LP_ER_SCHEMA = InstrumentSchema(
     instrument="er",
     variables=(
         VariableSchema(
+            time_scale="UTC",
             name="electron_flux",
             dims=("time", "energy_bin"),
             units=_FLUX_UNITS,
@@ -101,6 +105,7 @@ LP_ER_SCHEMA = InstrumentSchema(
             log_dims=("energy",),
         ),
         VariableSchema(
+            time_scale="UTC",
             name="electron_flux_high_res",
             dims=("time", "energy_bin"),
             units=_FLUX_UNITS,
@@ -109,6 +114,7 @@ LP_ER_SCHEMA = InstrumentSchema(
             log_dims=("energy",),
         ),
         VariableSchema(
+            time_scale="UTC",
             name="electron_flux_3d",
             dims=("time", "energy_bin", "look"),
             units=_FLUX_UNITS,
@@ -137,7 +143,9 @@ class LunarProspector:
         self.store = store or Store()
         self.download = resolve_download_mode(download)
         self.view = view
-        self.files = LpFileSource(self.store, timeout_seconds=timeout_seconds)
+        self.files = ArchiveFiles(
+            self.store, "lunar_prospector", "pds-ppi", PPI_VOLUME_URL, timeout_seconds
+        )
         self.mag: LpInstrument = LpInstrument(self, "mag", LP_MAG_SCHEMA)
         self.er: LpInstrument = LpInstrument(self, "er", LP_ER_SCHEMA)
         reduced = ArchiveFiles(
@@ -150,6 +158,13 @@ class LunarProspector:
             reduced, "grs/", self.download, default_time=view.time if view else None
         )
         self.ns = LpNeutronData(reduced, "ns/", self.download, view.time if view else None)
+
+    def endpoints(self) -> dict[str, DataEndpoint]:
+        products: dict[str, DataEndpoint] = {"grs": self.grs, "ns": self.ns}
+        for instrument in (self.mag, self.er):
+            for var in instrument.schema().variables:
+                products[f"{instrument.name}.{var.name}"] = getattr(instrument, var.name)
+        return products
 
     @classmethod
     def from_view(cls, view: View) -> LunarProspector:
@@ -248,13 +263,6 @@ class LpInstrument:
         )
 
 
-@dataclass(frozen=True)
-class LpLoadPlan:
-    dataset_id: str
-    time: TimeRange
-    remote_files: tuple[str, ...]
-
-
 class LpVariableEndpoint:
     def __init__(self, instrument: LpInstrument, schema: VariableSchema) -> None:
         self.instrument = instrument
@@ -299,13 +307,33 @@ class LpVariableEndpoint:
     def example(self) -> GuidePage:
         return self.instrument.example()
 
-    def plan(self, time: TimeRange | None = None) -> LpLoadPlan:
+    def _support(self) -> str | None:
+        if self._dataset == "MAG":
+            return None
+        name = "THETA.TAB" if self._dataset == "ER_3DIST" else "E_BINS.TAB"
+        return lp_support_path(self._dataset, name)
+
+    def plan(
+        self, time: TimeRange | None = None, *, download: DownloadMode | None = None
+    ) -> LoadPlan:
         time = _bound_time(self, time)
-        paths = (lp_provider_path(self._dataset, date.fromisoformat(day)) for day in time.days())
-        return LpLoadPlan(
-            dataset_id=self.dataset_id,
-            time=time,
-            remote_files=tuple(PPI_VOLUME_URL + path for path in paths if path is not None),
+        mission = self.instrument.mission
+        files = []
+        for day, span in day_windows(time):
+            path = lp_provider_path(self._dataset, date.fromisoformat(day))
+            files.append(
+                mission.files.planned(path, time=span)
+                if path
+                else PlannedFile(day, "unavailable", time=span)
+            )
+        support = self._support()
+        if support and any(item.status != "unavailable" for item in files):
+            files.append(mission.files.planned(support, role="calibration"))
+        return LoadPlan(
+            self.dataset_id,
+            time,
+            tuple(files),
+            download=resolve_download_mode(download or mission.download),
         )
 
     def load(
@@ -322,36 +350,41 @@ class LpVariableEndpoint:
         """
 
         time = _bound_time(self, time)
-        if missing not in ("empty", "warn", "error"):
-            raise ValueError("missing must be 'empty', 'warn', or 'error'")
+        validate_missing_mode(missing)
         mission = self.instrument.mission
         policy = mission.download if download is None else resolve_download_mode(download)
         arrays: list[xr.DataArray] = []
         paths: list[Path] = []
-        missing_days: list[str] = []
+        gaps: list[MissingUnit] = []
         reader: Callable[[Path], xr.DataArray] | None = None
         ancillary: Path | None = None
-        for day in time.days():
+        support = self._support()
+        for day, span in day_windows(time):
             provider_path = lp_provider_path(self._dataset, date.fromisoformat(day))
-            path = (
-                None
-                if provider_path is None
-                else mission.files.fetch(provider_path, download=policy)
-            )
-            if path is not None and reader is None:
-                # Energy and angle tables are fetched only once there is a day to read.
-                reader, ancillary = self._reader(policy)
-            if path is None or reader is None:
-                missing_days.append(day)
+            if provider_path is None:
+                gaps.append(MissingUnit(span, "outside_coverage"))
                 continue
-            paths.append(path)
-            arrays.append(reader(path))
-        if missing_days:
-            message = self._missing_message(missing_days, policy)
-            if missing == "error":
-                raise DatasetNotFoundError(message)
-            if missing == "warn":
-                warnings.warn(message, UserWarning, stacklevel=2)
+            result = mission.files.resolve(provider_path, download=policy)
+            if result.path is None:
+                gaps.append(MissingUnit(span, result.reason or "not_in_archive", provider_path))
+                continue
+            if reader is None:
+                if support is not None:
+                    calibration = mission.files.resolve(support, download=policy)
+                    if calibration.path is None:
+                        gaps.append(
+                            MissingUnit(span, calibration.reason or "not_in_archive", support)
+                        )
+                        continue
+                    ancillary = calibration.path
+                reader = self._reader(ancillary)
+            paths.append(result.path)
+            selected = _combine([reader(result.path)], self._schema, span)
+            if not selected.sizes["time"]:
+                gaps.append(MissingUnit(span, "no_records", provider_path))
+            arrays.append(selected)
+        availability = Availability.from_units(time, gaps)
+        availability.report(missing, label=self.dataset_id)
         array = _combine(arrays, self._schema, time)
         array.name = self.name
         array.attrs.update(
@@ -367,7 +400,12 @@ class LpVariableEndpoint:
         if ancillary is not None:
             paths.append(ancillary)
         return SopranArray(
-            name=self.name, time=time, schema=self._schema, files=tuple(paths), xr=array
+            name=self.name,
+            time=time,
+            schema=self._schema,
+            files=tuple(paths),
+            xr=array,
+            availability=availability,
         )
 
     def plot(self, time: TimeRange | None = None, **kwargs: Any) -> Any:
@@ -411,42 +449,15 @@ class LpVariableEndpoint:
             y=y, reduction=reduction, log_color=log_color, yscale=yscale
         )
 
-    def _reader(
-        self, download: DownloadMode
-    ) -> tuple[Callable[[Path], xr.DataArray] | None, Path | None]:
-        mission = self.instrument.mission
+    def _reader(self, ancillary: Path | None) -> Callable[[Path], xr.DataArray]:
         if self._dataset == "MAG":
-            return (lambda path: read_mag(path)[self.name]), None
-        if self._dataset in {"ER_LO_TS", "ER_HI_TS"}:
-            path = mission.files.fetch(
-                lp_support_path(self._dataset, "E_BINS.TAB"), download=download
-            )
-            if path is None:
-                return None, None
-            energy_bins = (
-                read_energy_bins(path, bins=2)
-                if self._dataset == "ER_HI_TS"
-                else read_energy_bins(path)
-            )
-            return (lambda path: read_er_flux(path, energy_bins)), path
-        path = mission.files.fetch(lp_support_path("ER_3DIST", "THETA.TAB"), download=download)
-        if path is None:
-            return None, None
-        theta = read_theta(path)
-        return (lambda path: read_er_3d(path, theta)), path
-
-    def _missing_message(self, days: list[str], policy: DownloadMode) -> str:
-        shown = ", ".join(days[:5]) + (" ..." if len(days) > 5 else "")
-        first, last = VOLUMES[0][1], VOLUMES[-1][2]
-        hint = (
-            "Downloads are disabled (download='never'); retry with download='missing'."
-            if policy == "never"
-            else f"The archive covers {first.isoformat()} to {last.isoformat()}."
-        )
-        return (
-            f"Lunar Prospector {self.instrument.name.upper()} has no {self._dataset} table "
-            f"for {len(days)} day(s): {shown}. {hint}"
-        )
+            return lambda path: read_mag(path)[self.name]
+        assert ancillary is not None
+        if self._dataset == "ER_3DIST":
+            theta = read_theta(ancillary)
+            return lambda path: read_er_3d(path, theta)
+        bins = read_energy_bins(ancillary, bins=2 if self._dataset == "ER_HI_TS" else 15)
+        return lambda path: read_er_flux(path, bins)
 
 
 def _combine(arrays: list[xr.DataArray], schema: VariableSchema, time: TimeRange) -> xr.DataArray:

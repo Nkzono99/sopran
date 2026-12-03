@@ -24,6 +24,8 @@ Here `lp = spn.lunar_prospector`. Frames follow the PDS labels.
 | SSE (selenocentric solar ecliptic) | X points from the Moon to the Sun; Z is parallel to the northward normal of the ecliptic |
 | SEL (selenographic) | Z along the lunar spin axis, X toward 0 degrees longitude; Cartesian |
 
+The archive identifies SEL as selenographic. Its ME or PA realization is unspecified. Use the SSE `position` for frame transformations.
+
 The ER files name the columns `EFLUX`, but the unit is `CM**-2 * S**-1 * SR**-1 * eV**-1`, a differential number flux.
 SOPRAN treats it as a number flux, as the unit says, and names it `electron_flux`.
 
@@ -68,7 +70,7 @@ against the particle direction in the LP literature.
 
 Source files are `MAyymmdd.TAB`, `ELyymmdd.TAB`, `3Dyymmdd.TAB` and `EHyymmdd.TAB` under
 `https://pds-ppi.igpp.ucla.edu/volume/<volume>/DATA/<MAG|ER_LO_TS|ER_3DIST|ER_HI_TS>/<YY_MMMON>/`. The volume follows from the date.
-Retrieved files go to the Store's `raw/lunar_prospector/pds3/` with the same layout, with their source and checksum recorded.
+Retrieved files go to the Store's `raw/lunar_prospector/pds-ppi/` with the same layout, with their source and checksum recorded.
 
 | Data | Size per day |
 |---|---|

@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 from sopran.bodies import Moon
 from sopran.core import (
     AlignmentResult,
+    Availability,
     BackendError,
     ConfigError,
     Database,
@@ -17,13 +18,18 @@ from sopran.core import (
     GuidePage,
     InfoPage,
     InstrumentSchema,
+    LoadPlan,
+    MatchResult,
+    MissingUnit,
     PipelineError,
+    PlannedFile,
     PlotArtifact,
     PlotItem,
     PlotOverlay,
     PlotPlan,
     PlotResult,
     PlotStack,
+    Positions,
     ProductRef,
     QuicklookResult,
     ResampleLikeMethod,
@@ -32,6 +38,7 @@ from sopran.core import (
     SchemaError,
     SopranArray,
     SopranError,
+    SopranTables,
     Store,
     TimeBins,
     TimeRange,
@@ -45,6 +52,7 @@ from sopran.core import (
     line,
     lines,
     load,
+    match,
     month,
     period,
     rebin,
@@ -111,13 +119,22 @@ def __getattr__(name: str) -> Any:
 
 
 def __dir__() -> list[str]:
-    return sorted({*globals(), *__all__, *source_names()})
+    public = {name for name in globals() if not name.startswith("_")} - {"Any", "TYPE_CHECKING"}
+    return sorted({*public, *__all__, "experimental", *source_names()})
 
 
 __all__ = [
     "GuidePage",
     "InfoPage",
     "AlignmentResult",
+    "Availability",
+    "LoadPlan",
+    "MatchResult",
+    "MissingUnit",
+    "PlannedFile",
+    "Positions",
+    "SopranTables",
+    "match",
     "Ace",
     "ace",
     "BlueGhost",
@@ -128,7 +145,6 @@ __all__ = [
     "BackendError",
     "ConfigError",
     "config",
-    "experimental",
     "Database",
     "DatasetNotFoundError",
     "DecodeError",

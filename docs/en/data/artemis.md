@@ -57,9 +57,9 @@ art.p1.esa.ion_energy_flux.spectrogram(time, mode="full")
 Source files are daily files named like `thb_l2_fgm_YYYYMMDD_vNN.cdf` under
 `https://spdf.gsfc.nasa.gov/pub/data/themis/<thb|thc>/l2/<fgm|esa>/YYYY/`. The version `vNN` can increase with reprocessing,
 so SOPRAN picks the newest version for the day from the yearly directory listing. Retrieved files go to the Store's
-`raw/artemis/themis/<thb|thc>/l2/<fgm|esa>/YYYY/` with their source and checksum recorded. When the Store already has a file for the day,
+`raw/artemis/nasa-spdf/themis/<thb|thc>/l2/<fgm|esa>/YYYY/` with their source and checksum recorded. When the Store already has a file for the day,
 SOPRAN does not connect unless `download="always"`.
-Position comes from Level 1 CDF files under `l1/state/YYYY/`, stored under `raw/artemis/themis/<thb|thc>/l1/state/`.
+Position comes from Level 1 CDF files under `l1/state/YYYY/`, stored under `raw/artemis/nasa-spdf/themis/<thb|thc>/l1/state/`.
 
 | `download` | Behavior |
 |---|---|

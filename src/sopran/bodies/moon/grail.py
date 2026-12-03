@@ -10,7 +10,10 @@ import numpy as np
 
 from sopran.core.archive import ArchiveFiles
 from sopran.core.config import DownloadMode, resolve_download_mode
-from sopran.core.errors import DatasetNotFoundError, DecodeError
+from sopran.core.errors import BackendError, DatasetNotFoundError, DecodeError
+from sopran.core.pages import ProductDocumentation
+from sopran.core.plan import LoadPlan
+from sopran.core.schema import VariableSchema
 
 if TYPE_CHECKING:
     import xarray as xr
@@ -41,7 +44,7 @@ class GrailGravityModel:
         try:
             from pyshtools.expand import MakeGridPoint
         except ImportError as exc:
-            raise RuntimeError('Install "sopran[grail]" for gravity evaluation') from exc
+            raise BackendError('Install "sopran[grail]" for gravity evaluation') from exc
 
         radius = self.reference_radius_km + altitude_km
         if not np.isfinite(altitude_km) or altitude_km < 0:
@@ -91,19 +94,30 @@ class GrailGravityModel:
         )
 
 
-class GrailGravity:
+class GrailGravity(ProductDocumentation):
+    title = "GRAIL GL0420A"
+    docs_path = "data/moon/"
+    description = "Normalized lunar gravity coefficients through degree and order 420."
+    example_code = "model = spn.moon.gravity.load()"
+
+    def schema(self) -> VariableSchema:
+        return VariableSchema("gravity_coefficients", ("degree", "order"), "1")
+
     def __init__(self, body: Moon) -> None:
         self.body = body
 
-    def plan(self) -> str:
-        return _BASE + _PRODUCT
+    def plan(self) -> LoadPlan:
+        files = ArchiveFiles(self.body.store, "moon", "pds-grail", _BASE)
+        return LoadPlan("moon.gravity", files=(files.planned(_PRODUCT),
+                        files.planned(_PRODUCT.removesuffix(".tab") + ".lbl", role="label")),
+                        download=self.body.download)
 
     def load(self, *, download: DownloadMode | None = None) -> GrailGravityModel:
         files = ArchiveFiles(self.body.store, "moon", "pds-grail", _BASE)
         policy = self.body.download if download is None else resolve_download_mode(download)
         path = files.fetch(_PRODUCT, download=policy)
         if path is None:
-            raise DatasetNotFoundError(self.plan())
+            raise DatasetNotFoundError(_BASE + _PRODUCT)
         label = files.fetch(_PRODUCT.removesuffix(".tab") + ".lbl", download=policy)
         return self.read_product(path, label=label)
 

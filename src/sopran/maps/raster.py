@@ -8,7 +8,15 @@ from typing import Any
 
 import numpy as np
 
+from sopran.core.availability import Availability, MissingUnit
 from sopran.core.errors import BackendError
+
+#: Default frame of lunar rasters: the mean-Earth/polar-axis frame (SPICE ``MOON_ME``),
+#: in which LRO and most lunar datasets give longitude and latitude (LRO Project and
+#: LGCWG, "A Standardized Lunar Coordinate System for the Lunar Reconnaissance
+#: Orbiter and Lunar Datasets", 2008). Products in the principal-axis frame pass
+#: ``frame="MOON_PA"``.
+DEFAULT_MOON_FRAME = "MOON_ME"
 
 
 @dataclass(frozen=True)
@@ -18,7 +26,7 @@ class RasterSpec:
     variable: str
     source: str
     units: str | None = None
-    frame: str = "Moon body-fixed"
+    frame: str = DEFAULT_MOON_FRAME
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def to_metadata(self) -> dict[str, Any]:
@@ -34,7 +42,12 @@ class RasterSpec:
 
 
 class RasterLayer:
-    """Small 2D lon/lat raster with cyclic sampling for an explicit longitude domain."""
+    """Small 2D lon/lat raster with cyclic sampling for an explicit longitude domain.
+
+    ``frame`` names the body-fixed frame of ``lon``/``lat`` (``MOON_ME`` or
+    ``MOON_PA`` for the Moon). ``availability`` lists the retrieval units without
+    data when the raster was assembled from several files and some were absent.
+    """
 
     def __init__(
         self,
@@ -47,10 +60,11 @@ class RasterLayer:
         source: str,
         units: str | None = None,
         body: str = "moon",
-        frame: str = "Moon body-fixed",
+        frame: str = DEFAULT_MOON_FRAME,
         path: Path | str | None = None,
         metadata: dict[str, Any] | None = None,
         lon_domain: str | None = None,
+        availability: Availability | None = None,
     ) -> None:
         array = np.asarray(values, dtype=np.float64)
         lon_array = np.asarray(lon, dtype=np.float64)
@@ -73,6 +87,7 @@ class RasterLayer:
         self.frame = frame
         self.path = Path(path) if path is not None else None
         self.metadata = metadata or {}
+        self.availability = availability
         self._sample_lon_domain = (
             _canonical_lon_domain(lon_domain) if lon_domain is not None else None
         )
@@ -90,21 +105,46 @@ class RasterLayer:
     def shape(self) -> tuple[int, int]:
         return self.values.shape
 
+    @property
+    def missing(self) -> tuple[MissingUnit, ...]:
+        """Retrieval units without data, with reasons (empty when complete)."""
+
+        return () if self.availability is None else self.availability.missing
+
+    def to_metadata(self) -> dict[str, Any]:
+        """Description of the layer (not its values), as recorded by derived products."""
+
+        return self.spec.to_metadata()
+
     def sample(self, *, lat: Any, lon: Any, method: str = "nearest") -> Any:
+        """Value of the cell containing each point; NaN outside the raster or for NaN input.
+
+        A point is inside when it lies within half a cell of the outermost latitude
+        and longitude centres. Longitude is compared on the circle, so a raster that
+        covers all longitudes has no longitude edge.
+        """
+
         if method != "nearest":
             raise ValueError("RasterLayer.sample currently supports method='nearest'")
         lat_values, lon_values = np.broadcast_arrays(
             np.asarray(lat, dtype=np.float64),
             np.asarray(lon, dtype=np.float64),
         )
-        flat = [
-            self.values[
-                _nearest_index(self.lat, y),
-                _nearest_lon_index(self.lon, x, self._sample_lon_domain),
+        flat_lat = lat_values.ravel()
+        flat_lon = lon_values.ravel()
+        inside = (
+            np.isfinite(flat_lat)
+            & np.isfinite(flat_lon)
+            & _inside_lat(self.lat, flat_lat)
+            & _inside_lon(self.lon, flat_lon)
+        )
+        flat = np.full(flat_lat.shape, np.nan, dtype=np.float64)
+        for index in np.flatnonzero(inside):
+            flat[index] = self.values[
+                _nearest_index(self.lat, float(flat_lat[index])),
+                _nearest_lon_index(self.lon, float(flat_lon[index]), self._sample_lon_domain),
             ]
-            for y, x in zip(lat_values.ravel(), lon_values.ravel(), strict=True)
-        ]
-        sampled = np.asarray(flat, dtype=np.float64).reshape(lat_values.shape)
+        sampled = flat.reshape(lat_values.shape)
         if sampled.shape == ():
             return float(sampled)
         return sampled
@@ -143,6 +183,7 @@ def read_geotiff(
     source: str,
     units: str | None,
     body: str = "moon",
+    frame: str = DEFAULT_MOON_FRAME,
     source_scale: float | None = None,
     source_offset: float | None = None,
     region: Any | None = None,
@@ -205,6 +246,7 @@ def read_geotiff(
         source=source,
         units=units,
         body=body,
+        frame=frame,
         path=source_path,
         metadata={**raster_metadata, **(metadata or {})},
     )
@@ -218,6 +260,44 @@ def _import_rasterio() -> Any:
             "rasterio is required to load Moon GeoTIFF rasters. "
             'Install the Moon optional dependencies with: pip install -e ".[moon]"'
         ) from exc
+
+
+def _inside_lat(axis: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """Points within half a cell of the outermost latitude centres."""
+
+    centres = np.sort(axis[np.isfinite(axis)])
+    if centres.size < 2:
+        return np.ones(values.shape, dtype=bool)
+    low = centres[0] - 0.5 * (centres[1] - centres[0])
+    high = centres[-1] + 0.5 * (centres[-1] - centres[-2])
+    tolerance = 1e-9 * max(high - low, 1.0)
+    with np.errstate(invalid="ignore"):
+        inside: np.ndarray = (values >= low - tolerance) & (values <= high + tolerance)
+    return inside
+
+
+def _inside_lon(axis: np.ndarray, values: np.ndarray) -> np.ndarray:
+    """Points within half a cell of the outermost longitude centres, on the circle."""
+
+    centres = np.sort(np.mod(axis[np.isfinite(axis)], 360.0))
+    if centres.size < 2:
+        return np.ones(values.shape, dtype=bool)
+    gaps = np.diff(np.concatenate([centres, centres[:1] + 360.0]))
+    widest = int(np.argmax(gaps))
+    others = np.delete(gaps, widest)
+    if gaps[widest] <= 1.5 * float(np.median(others)):
+        return np.ones(values.shape, dtype=bool)
+    # The widest gap is the uncovered arc, from the east edge cell forward to the west one.
+    east = centres[widest]
+    east_half = 0.5 * gaps[widest - 1]
+    west_half = 0.5 * gaps[(widest + 1) % gaps.size]
+    tolerance = 1e-9 * 360.0
+    with np.errstate(invalid="ignore"):
+        forward = np.mod(values - east, 360.0)
+        inside: np.ndarray = (forward <= east_half + tolerance) | (
+            forward >= gaps[widest] - west_half - tolerance
+        )
+    return inside
 
 
 def _nearest_index(axis: np.ndarray, value: float) -> int:

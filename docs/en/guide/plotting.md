@@ -114,6 +114,7 @@ stack.quicklook("ima_lmag", root="reports", configure=configure)
 ## Save figures
 
 `quicklook(name, root=...)` saves the figure together with how it was made. Both `SopranArray` and `PlotStack` provide it.
+It closes the figure once saved, so saving many figures in a row does not accumulate them in memory. Draw figures you want to see on screen with `plot()`.
 
 | `formats` | Files |
 |---|---|

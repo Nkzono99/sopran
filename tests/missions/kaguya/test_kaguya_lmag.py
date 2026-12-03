@@ -8,6 +8,7 @@ import pytest
 
 import sopran as spn
 from sopran import Store
+from sopran.core.errors import DatasetNotFoundError
 from sopran.missions.kaguya import read_lmag_public
 
 
@@ -34,7 +35,7 @@ def test_read_lmag_public_file_to_pandas_and_xarray(tmp_path: Path) -> None:
 def test_kaguya_lmag_load_reads_cached_public_file(tmp_path: Path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-lmag-3-mag-ts-v1.0/nominal/20080101/data/MAG_TS20080101.dat"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     cached.write_text(
         "2008-01-01T00:00:00,  -155.0,  -305.2, -1791.2,  -2.61,   2.98,  -1.09,  "
@@ -56,7 +57,7 @@ def test_kaguya_lmag_load_reads_cached_public_file(tmp_path: Path) -> None:
 def test_kaguya_lmag_magnetic_field_endpoint_loads_sopran_array(tmp_path: Path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-lmag-3-mag-ts-v1.0/nominal/20080101/data/MAG_TS20080101.dat"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     cached.write_text(
         "2008-01-01T00:00:00,  -155.0,  -305.2, -1791.2,  -2.61,   2.98,  -1.09,  "
@@ -74,7 +75,7 @@ def test_kaguya_lmag_magnetic_field_endpoint_loads_sopran_array(tmp_path: Path) 
 
     assert kg.lmag.b is kg.lmag.magnetic_field
     assert plan.dataset_id == "kaguya.lmag.magnetic_field"
-    assert remote_file in plan.remote_files
+    assert remote_file in plan.provider_paths
     assert field.name == "magnetic_field"
     assert field.schema.aliases == ("b", "lmag", "bme", "b_moon_me")
     assert field.schema.units == "nT"
@@ -89,7 +90,7 @@ def test_kaguya_lmag_magnetic_field_endpoint_loads_sopran_array(tmp_path: Path) 
 def test_kaguya_lmag_magnetic_field_magnitude_endpoint_loads_norm(tmp_path: Path) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-lmag-3-mag-ts-v1.0/nominal/20080101/data/MAG_TS20080101.dat"
-    cached = store.raw_path("kaguya", "pds3") / remote_file
+    cached = store.raw_path("kaguya", "darts-pds3") / remote_file
     cached.parent.mkdir(parents=True)
     cached.write_text(
         "2008-01-01T00:00:00,  1,  2,  3,  3,  4,  0,  7,  8,  9,  1,  2,  3\n"
@@ -113,7 +114,7 @@ def test_kaguya_lmag_load_missing_error_rejects_silent_empty_dataset(tmp_path: P
     kg = spn.Kaguya(store=Store(tmp_path / "store"), download="never")
     time = spn.day("2008-01-01")
 
-    with pytest.raises(FileNotFoundError, match="No local KAGUYA LMAG raw files found"):
+    with pytest.raises(DatasetNotFoundError, match="download='never'"):
         kg.lmag.load(time, missing="error")
 
 
@@ -121,7 +122,7 @@ def test_kaguya_lmag_variable_load_passes_missing_error(tmp_path: Path) -> None:
     kg = spn.Kaguya(store=Store(tmp_path / "store"), download="never")
     time = spn.day("2008-01-01")
 
-    with pytest.raises(FileNotFoundError, match="No local KAGUYA LMAG raw files found"):
+    with pytest.raises(DatasetNotFoundError, match="download='never'"):
         kg.lmag.magnetic_field.load(time, missing="error")
 
 
@@ -129,12 +130,11 @@ def test_kaguya_lmag_load_missing_warn_records_missing_reason(tmp_path: Path) ->
     kg = spn.Kaguya(store=Store(tmp_path / "store"), download="never")
     time = spn.day("2008-01-01")
 
-    with pytest.warns(UserWarning, match="No local KAGUYA LMAG raw files found"):
+    with pytest.warns(UserWarning, match="download='never'"):
         data = kg.lmag.load(time, missing="warn")
 
-    assert data.missing_reason is not None
-    assert data.missing_reason.startswith("No local KAGUYA LMAG raw files found")
-    assert data.to_xarray().attrs["missing_reason"] == data.missing_reason
+    assert data.availability.reason_counts() == {"not_downloaded": 1}
+    assert data.to_xarray().attrs["availability"] == data.availability.summary()
 
 
 def test_kaguya_lmag_load_partial_missing_warn_records_missing_reason(
@@ -142,89 +142,39 @@ def test_kaguya_lmag_load_partial_missing_warn_records_missing_reason(
 ) -> None:
     store = Store(tmp_path / "store")
     remote_file = "sln-l-lmag-3-mag-ts-v1.0/nominal/20080101/data/MAG_TS20080101.dat"
-    path = store.raw_path("kaguya", "pds3") / remote_file
+    path = store.raw_path("kaguya", "darts-pds3") / remote_file
     _write_lmag_file(path)
     kg = spn.Kaguya(store=store, download="never")
     time = spn.period("2008-01-01", "2008-01-03")
 
-    with pytest.warns(UserWarning, match="Missing local KAGUYA LMAG raw files"):
+    with pytest.warns(UserWarning, match="download='never'"):
         data = kg.lmag.load(time, missing="warn")
 
-    assert data.missing_reason is not None
-    assert "20080102" in data.missing_reason
+    assert data.availability.reason_counts() == {"not_downloaded": 1}
+    assert "20080102" in data.availability.missing[0].provider_path
     assert data.to_xarray().sizes["time"] == 1
 
 
-def test_kaguya_lmag_download_skips_missing_optional_file(tmp_path: Path) -> None:
-    class FakeSource:
-        def __init__(self, root: Path) -> None:
-            self.root = root
-            self.downloaded: list[str] = []
+@pytest.mark.parametrize("absent", ["nominal", "optional"])
+def test_lmag_loads_the_available_archive_branch(tmp_path, monkeypatch, absent) -> None:
+    from io import BytesIO
 
-        def local_path(self, remote_file: str) -> Path:
-            return self.root / remote_file
-
-        def remote_url(self, remote_file: str) -> str:
-            return f"https://example.test/{remote_file}"
-
-        def download(self, remote_file: str, *, overwrite: bool = False) -> Path:
-            self.downloaded.append(remote_file)
-            if "/optional/" in remote_file:
-                raise HTTPError(self.remote_url(remote_file), 404, "Not Found", None, None)
-            path = self.local_path(remote_file)
-            path.parent.mkdir(parents=True)
-            path.write_text(
-                "2008-01-01T00:00:00,  -155.0,  -305.2, -1791.2,  -2.61,   2.98,  -1.09,  "
-                "157120.9, -356486.3,  -14589.0,  -1.26,  -3.78,  -1.00\n",
-                encoding="utf-8",
-            )
-            return path
-
-    source = FakeSource(tmp_path / "raw")
-    kg = spn.Kaguya(store=Store(tmp_path / "store"), source=source, download="missing")
-
+    from sopran.core import archive
+    calls = []
+    def fetch(url, **kwargs):
+        calls.append(url)
+        if f"/{absent}/" in url:
+            raise HTTPError(url, 404, "Not Found", None, None)
+        response = BytesIO(b"2008-01-01 00:00:00 1 2 3 4 5 6 7 8 9 10 11 12\n")
+        response.headers = {}
+        return response
+    monkeypatch.setattr(archive, "urlopen", fetch)
+    kg = spn.Kaguya(store=Store(tmp_path), download="missing")
     data = kg.lmag.load(spn.day("2008-01-01"))
-
     assert len(data.files) == 1
-    assert any("/optional/" in path for path in source.downloaded)
-
-
-def test_kaguya_lmag_download_falls_back_from_nominal_to_optional(
-    tmp_path: Path,
-) -> None:
-    class FakeSource:
-        def __init__(self, root: Path) -> None:
-            self.root = root
-            self.downloaded: list[str] = []
-
-        def local_path(self, remote_file: str) -> Path:
-            return self.root / remote_file
-
-        def remote_url(self, remote_file: str) -> str:
-            return f"https://example.test/{remote_file}"
-
-        def download(self, remote_file: str, *, overwrite: bool = False) -> Path:
-            self.downloaded.append(remote_file)
-            if "/nominal/" in remote_file:
-                raise HTTPError(self.remote_url(remote_file), 404, "Not Found", None, None)
-            path = self.local_path(remote_file)
-            path.parent.mkdir(parents=True)
-            path.write_text(
-                "2008-11-01T00:00:00,  -155.0,  -305.2, -1791.2,  -2.61,   2.98,  "
-                "-1.09, 157120.9, -356486.3, -14589.0, -1.26, -3.78, -1.00\n",
-                encoding="utf-8",
-            )
-            return path
-
-    source = FakeSource(tmp_path / "raw")
-    kg = spn.Kaguya(store=Store(tmp_path / "store"), source=source, download="missing")
-
-    data = kg.lmag.load(spn.day("2008-11-01"))
-
-    assert len(data.files) == 1
-    assert "/optional/" in data.files[0].as_posix()
-    assert "/nominal/" in source.downloaded[0]
-    assert "/optional/" in source.downloaded[1]
+    assert f"/{absent}/" not in data.files[0].as_posix()
+    assert any("/nominal/" in url for url in calls)
+    assert any("/optional/" in url for url in calls) == (absent == "nominal")
 
 
 def _write_lmag_file(path: Path) -> None:

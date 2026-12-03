@@ -19,6 +19,30 @@ flux.xr           # the underlying xarray.DataArray
 
 `metadata` is JSON-ready and is used as provenance whenever figures or Store datasets are saved.
 
+## Missing data reasons
+
+When part of the requested interval has no data, `load()` records a reason for each retrieval unit (day, month, file) in `availability`.
+Values that exist but are missing or removed by quality flags stay in the array as NaN; only units without any data are listed here.
+
+```python
+fgm = spn.artemis.p1.fgm.magnetic_field.load(spn.period("2011-07-01", "2011-07-04"), download="never")
+fgm.availability.summary()        # '1 missing (not_downloaded 1)'
+fgm.missing                       # (MissingUnit(time=..., reason='not_downloaded', provider_path=...),)
+fgm.metadata["availability"]      # JSON-serializable
+```
+
+| Reason | Meaning |
+|---|---|
+| `not_downloaded` | Not in the Store, and `download="never"` prevented retrieval |
+| `not_in_archive` | The provider has no file for the unit |
+| `outside_coverage` | Outside the observation period of the mission or product |
+| `no_records` | The file exists but has no records in the requested interval |
+| `manual_acquisition` | Requires manual acquisition |
+
+`missing=` chooses what happens when units are missing. The default `"empty"` only records the reasons, `"warn"` emits a warning,
+and `"error"` raises `DatasetNotFoundError`. To see which files are already local before loading, use `plan()`
+([Exploring Data](../start/explore.md)).
+
 ## Select and reduce
 
 Common xarray operations are available on `SopranArray` directly. They return a `SopranArray`, and the schema's dimensions follow the result.

@@ -96,9 +96,9 @@ def test_instrument_schema_exports_markdown_variable_table() -> None:
         [
             "# artemis / fgm schema",
             "",
-            "| name | dims | units | dtype | frame | aliases | description |",
-            "| --- | --- | --- | --- | --- | --- | --- |",
-            "| magnetic_field | time, component | nT | float64 | SSE | b | "
+            "| name | dims | units | dtype | frame | time | quality | aliases | description |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+            "| magnetic_field | time, component | nT | float64 | SSE |  |  | b | "
             "Vector magnetic field. |",
         ]
     )
@@ -134,6 +134,40 @@ def test_validate_schema_rejects_xarray_variable_dim_mismatch() -> None:
             KAGUYA_PACE_SCHEMAS["ESA1"],
             variables=("counts",),
         )
+
+
+def test_validate_schema_requires_declared_xarray_attributes() -> None:
+    schema = InstrumentSchema(
+        mission="test",
+        instrument="mag",
+        variables=(VariableSchema("magnetic_field", ("time",), "nT", frame="GSE"),),
+    )
+    data = xr.DataArray(np.zeros(2), dims=("time",), name="magnetic_field")
+
+    with pytest.raises(spn.SchemaError, match="no units attribute"):
+        spn.validate_schema(data, schema)
+    data.attrs["units"] = "nT"
+    with pytest.raises(spn.SchemaError, match="no frame attribute"):
+        spn.validate_schema(data, schema)
+    data.attrs["frame"] = "GSE"
+    assert spn.validate_schema(data, schema) is data
+
+
+def test_variable_schema_records_time_reference_and_integration() -> None:
+    variable = VariableSchema(
+        "density",
+        ("time",),
+        "cm^-3",
+        time_scale="UTC",
+        time_reference="interval_start",
+        integration_seconds=60.0,
+        quality="data_quality",
+    )
+
+    assert variable.time_label() == "UTC, interval_start, 60 s"
+    assert variable.to_metadata()["integration_seconds"] == 60.0
+    with pytest.raises(ValueError, match="time_reference"):
+        VariableSchema("x", ("time",), time_reference="middle")  # type: ignore[arg-type]
 
 
 def test_validate_schema_rejects_polars_dtype_mismatch() -> None:

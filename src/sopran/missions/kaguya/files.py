@@ -1,79 +1,14 @@
+"""Provider paths of KAGUYA PDS3 products at JAXA DARTS.
+
+Each template expands a date (and, for hourly products, a time) into the path below
+``https://data.darts.isas.jaxa.jp/pub/pds3/``; the Store keeps the file at
+``raw/kaguya/darts-pds3/<that path>``.
+"""
+
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from math import isfinite
-from pathlib import Path
-from shutil import copyfileobj
 from typing import Any
-from urllib.error import ContentTooShortError
-from urllib.request import urlopen
-from uuid import uuid4
-
-from sopran.core.store import Store
-
-PUBLIC_BASE_URL = "https://data.darts.isas.jaxa.jp/pub/pds3/"
-
-
-@dataclass(frozen=True)
-class KaguyaFileSource:
-    local_root: Path
-    remote_base_url: str = PUBLIC_BASE_URL
-    fallback_roots: tuple[Path, ...] = ()
-    store: Store | None = None
-
-    def local_path(self, remote_file: str, *, include_shared: bool = True) -> Path:
-        primary = self.local_root / remote_file
-        if primary.exists():
-            return primary
-        for root in self.fallback_roots:
-            fallback = root / remote_file
-            if fallback.exists():
-                return fallback
-        if include_shared and self.store is not None:
-            relative = primary.relative_to(self.store.raw_path())
-            return self.store.raw_input_path(*relative.parts)
-        return primary
-
-    def remote_url(self, remote_file: str) -> str:
-        return self.remote_base_url.rstrip("/") + "/" + remote_file.replace("\\", "/")
-
-    def download(
-        self, remote_file: str, *, overwrite: bool = False, timeout_seconds: float = 60.0
-    ) -> Path:
-        """Download atomically with a finite timeout on connection/read operations."""
-        if not isfinite(timeout_seconds) or timeout_seconds <= 0:
-            raise ValueError("timeout_seconds must be finite and positive")
-        if not overwrite:
-            existing = self.local_path(remote_file)
-            if existing.exists():
-                return existing
-        target = self.local_root / remote_file
-        target.parent.mkdir(parents=True, exist_ok=True)
-        temp = _temporary_download_path(target)
-        try:
-            with urlopen(self.remote_url(remote_file), timeout=timeout_seconds) as response:
-                headers = response.headers
-                expected_size = headers.get("Content-Length")
-                with temp.open("wb") as stream:
-                    copyfileobj(response, stream)
-            if expected_size is not None and temp.stat().st_size < int(expected_size):
-                raise ContentTooShortError(
-                    "Download ended before Content-Length bytes", (str(temp), headers)
-                )
-            temp.replace(target)
-        except Exception:
-            temp.unlink(missing_ok=True)
-            raise
-        return target
-
-
-def _temporary_download_path(target: Path) -> Path:
-    for _ in range(100):
-        temp = target.with_name(f"{target.name}.{uuid4().hex}.tmp")
-        if not temp.exists():
-            return temp
-    raise FileExistsError(f"Could not allocate temporary download path for {target}")
 
 
 def iter_days(start: object, stop: object | None = None) -> Any:

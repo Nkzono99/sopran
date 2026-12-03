@@ -56,14 +56,14 @@ plan.to_metadata()      # 読む前に、座標の約束と入力を確かめる
 | `lro.lola.dem_118m`（`lro.lola.dem`） | LRO LOLAの全球DEM。256 pixel/deg（赤道で118 m） | 約8 GB |
 | `lro.lola.sldem2015_59m`（`kaguya.tc.dem`） | SLDEM2015。LOLAとKAGUYA地形カメラの合成、512 pixel/deg、南北60度まで | 約22 GB |
 
-どちらもUSGSから直接ダウンロードでき、Storeの`raw/moon/dem/`に置きます。
+どちらもUSGSから直接ダウンロードでき、Storeの`raw/moon/usgs-astrogeology/mosaic/`に置きます。
 
 ```python
 path = moon.dem.download(source="lro.lola.dem_118m")      # 既定のStoreへ
 dem = moon.dem.load(path=path, source="lro.lola.dem_118m", region=region)
 ```
 
-`path=`を省くと、Storeの`raw/moon/dem/`にあるファイルを読みます。無いときの動作は他のデータと同じダウンロード方針
+`path=`を省くと、Storeの`raw/moon/usgs-astrogeology/mosaic/`にあるファイルを読みます。無いときの動作は他のデータと同じダウンロード方針
 （[設定](../../guide/configuration.md#ダウンロード方針)、既定`missing`）に従い、取得してから読みます。
 DEMは8〜22 GBあるので、取得したくないときは`download="never"`を渡すか、セッションやViewの方針を`never`にしてください。
 その場合はファイルが無いと`DatasetNotFoundError`になります。
@@ -74,10 +74,12 @@ Storeは`store=`で指定でき、省略時は`spn.moon`ならセッションの
 
 ## 表面磁場（SVM）
 
+TsunakawaとRavatの配布資料からはME系・PA系の別を確定できません。地図の`frame`には`Moon body-fixed`を記録します。LOLAのDEMには配布ラベルに従って`MOON_ME`を記録します。
+
 Tsunakawa SVM（`LunarSVM_000_02_v02.dat`、ver. 2）は、KAGUYAとLunar Prospectorの低高度磁場から求めた月面の磁気異常の
 3成分です（[Tsunakawa et al. 2015](https://doi.org/10.1002/2014JE004785)、ver. 2は[Tsunakawa et al. 2023](https://doi.org/10.20637/00049167)）。
 `moon.svm.download()`は、LMAGチームが2023年の論文の付録として公開しているGoogle Driveのファイルを取得し、
-登録したSHA-256と一致したときだけStoreの`raw/moon/svm/`に置きます。`load()`は既定の取得方針（`missing`）なら、
+登録したSHA-256と一致したときだけStoreの`raw/moon/kaguya-lmag-tsunakawa/globalSVM_v02_2022/`に置きます。`load()`は既定の取得方針（`missing`）なら、
 ファイルが無いときに自動で取得します。
 
 ```python
@@ -116,11 +118,11 @@ Ravat et al. (2020)のモデル（`moon.svm_ravat2020`）は、Lunar Prospector�
 
 配布元のケンタッキー大学のリポジトリ（[DOI 10.13023/9wpe-tt68](https://doi.org/10.13023/9wpe-tt68)、CC0）は、
 プログラムからの取得をブラウザ確認で止めるため、自動取得できません。ブラウザで本体の
-`Ravatetal_JGR2020_LunarL1MagneticModelFields_LPgrad.dat`（約88 MB）を取得し、Storeの`raw/moon/svm/`に置くか`path=`に渡してください。
+`Ravatetal_JGR2020_LunarL1MagneticModelFields_LPgrad.dat`（約88 MB）を取得し、Storeの`raw/moon/uknowledge-uky/ees_data/2/`に置くか`path=`に渡してください。
 読み込みは約650万行の表から格子を組み立てるため、数秒かかります。
 
 ```python
-br = moon.svm_ravat2020.load(component="br")    # Storeの raw/moon/svm/ から読む
+br = moon.svm_ravat2020.load(component="br")    # Storeの raw/moon/uknowledge-uky/ees_data/2/ から読む
 br.sample(lat=8.0, lon=302.0)                   # Reiner Gamma付近
 ```
 

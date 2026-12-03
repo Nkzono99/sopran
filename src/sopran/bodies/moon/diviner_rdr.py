@@ -13,6 +13,9 @@ import pandas as pd
 from sopran.core.archive import ArchiveFiles
 from sopran.core.config import DownloadMode, resolve_download_mode
 from sopran.core.errors import DatasetNotFoundError, DecodeError
+from sopran.core.pages import ProductDocumentation
+from sopran.core.plan import LoadPlan
+from sopran.core.schema import VariableSchema
 
 if TYPE_CHECKING:
     import xarray as xr
@@ -98,7 +101,15 @@ def _paths(time: TimeRange) -> tuple[str, ...]:
     return tuple(paths)
 
 
-class DivinerRdr:
+class DivinerRdr(ProductDocumentation):
+    title = "Diviner RDR"
+    docs_path = "data/moon/diviner/"
+    description = "Native detector records with spacecraft times and lunar footprints."
+    example_code = 'data = spn.moon.diviner_rdr.load(spn.period("2010-01-01", "2010-01-01T00:10"))'
+
+    def schema(self) -> VariableSchema:
+        return VariableSchema("diviner_rdr", ("sample",), time_scale="UTC")
+
     def __init__(self, body: Moon) -> None:
         self.body = body
 
@@ -109,8 +120,12 @@ class DivinerRdr:
             raise ValueError("Diviner RDR requires a TimeRange or a View with a time selection")
         return time
 
-    def plan(self, time: TimeRange | None = None) -> tuple[str, ...]:
-        return tuple(_BASE + path for path in _paths(self._time(time)))
+    def plan(self, time: TimeRange | None = None) -> LoadPlan:
+        selected = self._time(time)
+        files = ArchiveFiles(self.body.store, "moon", "pds-diviner-rdr", _BASE)
+        return LoadPlan("moon.diviner_rdr", selected,
+                        tuple(files.planned(path) for path in _paths(selected)),
+                        download=self.body.download)
 
     def load(
         self,

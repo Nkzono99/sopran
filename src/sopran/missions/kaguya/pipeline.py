@@ -14,7 +14,7 @@ from time import perf_counter
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from sopran.core import Store
-from sopran.core.config import DownloadMode
+from sopran.core.config import DownloadMode, resolve_download_mode
 from sopran.core.errors import DatasetNotFoundError
 from sopran.core.pipeline import (
     Pipeline,
@@ -23,12 +23,8 @@ from sopran.core.pipeline import (
     PipelineStreamPartition,
 )
 from sopran.core.time import TimeRange, _filter_polars_time, day, period
+from sopran.missions.kaguya.cache import shards_cover
 from sopran.missions.kaguya.data import KaguyaPaceData
-from sopran.missions.kaguya.mission import (
-    _coerce_download_mode,
-    _coverage_contains_time_range,
-    _filter_frame_by_time,
-)
 from sopran.missions.kaguya.pace import PaceCalibration
 
 if TYPE_CHECKING:
@@ -72,7 +68,7 @@ class PacePipelineBackend(PipelineBackend):
         download = (
             self.instrument.mission.download
             if download is None
-            else _coerce_download_mode(download)
+            else resolve_download_mode(download)
         )
 
         started = perf_counter()
@@ -559,7 +555,7 @@ def _stream_pipeline_shards(instrument: PaceInstrument, pipeline: Pipeline) -> A
         shard_time = _shard_time_range(shard)
         if shard_time.stop <= pipeline.time.start or shard_time.start >= pipeline.time.stop:
             continue
-        yield _filter_frame_by_time(
+        yield _filter_polars_time(
             pl.read_parquet(output.root / str(shard["path"])),
             pipeline.time,
         )
@@ -588,7 +584,7 @@ def _failed_pipeline_output(store: Store, pipeline: Pipeline) -> Any:
         output = store.dataset(str(pipeline.output_dataset), layer=str(pipeline.output_layer))
     except DatasetNotFoundError:
         return None
-    if not _record_covers_time(output, pipeline):
+    if not shards_cover(output, pipeline.time, include_failed=True):
         return None
     return output
 
@@ -638,8 +634,8 @@ def _ensure_pipeline_input_files(
 ) -> None:
     if data.files:
         return
-    expected = ", ".join(instrument.remote_files_for_period(time))
-    raise FileNotFoundError(
+    expected = ", ".join(instrument.provider_paths(time))
+    raise DatasetNotFoundError(
         f"No local KAGUYA {instrument.name} raw files found for "
         f"{time.start_iso} .. {time.stop_iso}. "
         f"Expected: {expected}"
@@ -675,8 +671,7 @@ def _shard_time_range(shard: dict[str, object]) -> TimeRange:
 
 
 def _record_covers_time(output: Any, pipeline: Pipeline) -> bool:
-    coverage = output.manifest().get("time_coverage") or {}
-    return _coverage_contains_time_range(coverage, pipeline.time)
+    return shards_cover(output, pipeline.time)
 
 
 def _write_pipeline_log(

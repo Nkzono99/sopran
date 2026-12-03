@@ -4,12 +4,11 @@ import threading
 import time
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 
 import pytest
 
 from sopran import env_check
-from sopran.missions.kaguya.files import KaguyaFileSource
+from sopran.missions.kaguya.archive import DARTS_PDS3_BASE_URL
 from sopran.source_check import (
     SourceProbe,
     check_sources,
@@ -165,7 +164,7 @@ def test_default_probes_cover_each_archive_with_loader_urls() -> None:
         "USGS Astrogeology",
     }
     pace = next(probe for probe in probes if probe.name == "kaguya.pace")
-    assert pace.url == KaguyaFileSource(local_root=Path()).remote_url(
+    assert pace.url == DARTS_PDS3_BASE_URL + (
         "sln-l-pace-3-pbf1-v3.0/20080229/data/IPACE_PBF1_080229_ESA1_V003.dat.gz"
     )
 

@@ -199,3 +199,180 @@ def test_frame_context_spice_transform_can_mask_ck_gaps(
     np.testing.assert_allclose(transformed[0], [1.0, 2.0, 3.0])
     assert np.isnan(transformed[1]).all()
     assert resets == [True]
+
+
+def _fake_spice_with_ephemeris(calls: list[tuple[str, object]]) -> types.ModuleType:
+    """Identity rotations; the Earth sits 384,400 km along -x of the Moon."""
+
+    fake_spice = types.ModuleType("spiceypy")
+    fake_spice.furnsh = lambda _path: None  # type: ignore[attr-defined]
+    fake_spice.utc2et = lambda _value: 0.0  # type: ignore[attr-defined]
+
+    def str2et(value: str) -> float:
+        calls.append(("str2et", value))
+        return 0.0
+
+    def pxform(source_frame: str, target_frame: str, _et: float):
+        calls.append(("pxform", (source_frame, target_frame)))
+        return np.eye(3)
+
+    def spkpos(target: str, _et: float, frame: str, abcorr: str, observer: str):
+        calls.append(("spkpos", (target, frame, abcorr, observer)))
+        assert (target, observer) == ("EARTH", "MOON")
+        return np.asarray([-384_400.0, 0.0, 0.0]), 1.28
+
+    fake_spice.str2et = str2et  # type: ignore[attr-defined]
+    fake_spice.pxform = pxform  # type: ignore[attr-defined]
+    fake_spice.spkpos = spkpos  # type: ignore[attr-defined]
+    return fake_spice
+
+
+def _vector_array(name: str, values: list[list[float]], *, units: str, frame: str) -> SopranArray:
+    xr = pytest.importorskip("xarray")
+    array = xr.DataArray(
+        values,
+        dims=("time", "component"),
+        coords={
+            "time": np.asarray(["2008-01-01T00:00:00"] * len(values), dtype="datetime64[ns]"),
+            "component": ["x", "y", "z"],
+        },
+        name=name,
+        attrs={"units": units, "frame": frame},
+    )
+    return SopranArray(
+        name=name,
+        time=spn.day("2008-01-01"),
+        schema=spn.VariableSchema(
+            name=name, dims=("time", "component"), units=units, frame=frame
+        ),
+        xr=array,
+    )
+
+
+def test_position_transform_moves_geocentric_gse_to_the_moon_centred_sse(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[str, object]] = []
+    monkeypatch.setitem(sys.modules, "spiceypy", _fake_spice_with_ephemeris(calls))
+    position = _vector_array("position", [[380_000.0, 1_000.0, 0.0]], units="km", frame="GSE")
+
+    moved = position.transform("SSE", context=spn.FrameContext(spice_kernels=("de421.bsp",)))
+
+    np.testing.assert_allclose(moved.to_xarray().values, [[-4_400.0, 1_000.0, 0.0]])
+    attrs = moved.to_xarray().attrs
+    assert attrs["origin"] == "MOON"
+    assert attrs["frame_transform"]["origin"] == {
+        "source": "EARTH",
+        "target": "MOON",
+        "shifted": True,
+    }
+    assert moved.metadata["operations"][-1]["parameters"]["origin"]["shifted"] is True
+    assert ("spkpos", ("EARTH", "SSE", "NONE", "MOON")) in calls
+
+
+def test_position_in_metres_is_shifted_in_its_own_units(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, object]] = []
+    monkeypatch.setitem(sys.modules, "spiceypy", _fake_spice_with_ephemeris(calls))
+    position = _vector_array("position", [[384_400_000.0, 0.0, 0.0]], units="m", frame="GSE")
+
+    moved = position.transform("SSE", context=spn.FrameContext())
+
+    np.testing.assert_allclose(moved.to_xarray().values, [[0.0, 0.0, 0.0]], atol=1e-6)
+
+
+def test_free_vectors_rotate_without_moving_the_origin(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, object]] = []
+    monkeypatch.setitem(sys.modules, "spiceypy", _fake_spice_with_ephemeris(calls))
+    field = _vector_array("magnetic_field", [[1.0, 2.0, 3.0]], units="nT", frame="GSE")
+
+    rotated = field.transform("SSE", context=spn.FrameContext())
+
+    np.testing.assert_allclose(rotated.to_xarray().values, [[1.0, 2.0, 3.0]])
+    assert "origin" not in rotated.to_xarray().attrs
+    assert not any(call[0] == "spkpos" for call in calls)
+
+
+def test_position_without_a_known_origin_is_not_guessed(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, object]] = []
+    monkeypatch.setitem(sys.modules, "spiceypy", _fake_spice_with_ephemeris(calls))
+    position = _vector_array("position", [[1.0, 0.0, 0.0]], units="km", frame="J2000")
+
+    with pytest.raises(spn.FrameTransformError, match="origin"):
+        position.transform("MOON_ME", context=spn.FrameContext())
+
+
+def test_non_utc_time_scale_is_passed_to_spice(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, object]] = []
+    monkeypatch.setitem(sys.modules, "spiceypy", _fake_spice_with_ephemeris(calls))
+
+    spn.FrameContext(time_scale="ET").transform_vectors(
+        np.asarray([[1.0, 0.0, 0.0]]),
+        times=np.asarray(["2008-01-01T00:00:00"], dtype="datetime64[ns]"),
+        source_frame="GSE",
+        target_frame="SSE",
+    )
+
+    assert ("str2et", "2008-01-01 00:00:00 TDB") in calls
+
+
+def test_unknown_time_scale_is_rejected() -> None:
+    with pytest.raises(spn.ConfigError, match="time_scale"):
+        spn.FrameContext(time_scale="banana")
+
+
+def test_sse_and_gse_transforms_load_the_sopran_frame_kernel() -> None:
+    from sopran.frames import SOPRAN_FRAME_KERNEL
+
+    plan = spn.FrameContext(spice_kernels=("moon.bpc",)).plan("SSE", "MOON_ME")
+
+    assert plan.spice_kernels[-1] == SOPRAN_FRAME_KERNEL
+    assert SOPRAN_FRAME_KERNEL.is_file()
+    assert plan.metadata()["spice_kernels"][-1] == "package:sopran/frames/sopran_frames.tf"
+    assert spn.FrameContext().plan("MOON_ME", "MOON_PA").spice_kernels == ()
+
+
+def test_frame_labels_without_a_definition_are_not_planned_as_implemented() -> None:
+    context = spn.FrameContext()
+
+    assert context.plan("SEL", "MOON_ME").status == "unavailable"
+    assert context.plan("SELENE_M_SPACECRAFT", "MOON_ME").status == "needs_kernel_frame"
+    with pytest.raises(spn.FrameTransformError, match="no single frame definition"):
+        context.transform_vectors(
+            [1.0, 0.0, 0.0], times="2008-01-01", source_frame="SEL", target_frame="MOON_ME"
+        )
+
+
+def test_sopran_frame_kernel_matches_the_spedas_sse_definition() -> None:
+    """SSE: X Moon->Sun, Y = ecliptic north x X, Z = X x Y (SPEDAS gse2sse/sse2sel)."""
+
+    spiceypy = pytest.importorskip("spiceypy")
+    from pathlib import Path
+
+    from sopran.frames import SOPRAN_FRAME_KERNEL
+
+    root = Path(spn.Store().root or ".") / "raw"
+    candidates = [
+        root / "spice" / "naif-generic-kernels" / "generic_kernels",
+        root / "spice" / "kernels" / "generic_kernels",
+    ]
+    base = next((path for path in candidates if (path / "spk/planets").exists()), None)
+    lsk = None if base is None else base / "lsk/naif0012.tls"
+    spk = None
+    if base is not None:
+        spk = next((base / "spk/planets").rglob("de421.bsp"), None)
+    if lsk is None or spk is None or not lsk.exists():
+        pytest.skip("NAIF generic kernels are not in the local Store")
+    spiceypy.kclear()
+    try:
+        for kernel in (lsk, spk, SOPRAN_FRAME_KERNEL):
+            spiceypy.furnsh(str(kernel))
+        et = spiceypy.utc2et("2011-07-01T12:00:00")
+        moon_sun, _ = spiceypy.spkpos("SUN", et, "J2000", "NONE", "MOON")
+        x = moon_sun / np.linalg.norm(moon_sun)
+        pole = spiceypy.pxform("SOPRAN_ECLIPDATE", "J2000", et) @ np.array([0.0, 0.0, 1.0])
+        y = np.cross(pole, x)
+        y /= np.linalg.norm(y)
+        expected = np.vstack([x, y, np.cross(x, y)])
+        np.testing.assert_allclose(spiceypy.pxform("J2000", "SSE", et), expected, atol=1e-12)
+    finally:
+        spiceypy.kclear()

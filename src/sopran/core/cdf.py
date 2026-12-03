@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from sopran.core.errors import DecodeError
+from sopran.core.errors import BackendError, DecodeError
 
 if TYPE_CHECKING:
     from cdflib import CDF
@@ -18,7 +18,9 @@ def open_cdf(path: Path | str, *, extra: str) -> CDF:
     try:
         from cdflib import CDF
     except ImportError as exc:
-        raise RuntimeError(f'Install "sopran[{extra}]" to read CDF files') from exc
+        raise BackendError(
+            f'cdflib is required to read CDF files. Install it with: pip install "sopran[{extra}]"'
+        ) from exc
     try:
         return CDF(str(path))
     except Exception as exc:  # cdflib uses several exception types for broken files.

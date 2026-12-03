@@ -3,222 +3,223 @@
 このページはSOPRANのスキーマ定義（`InstrumentSchema`）から自動生成しています。
 手で編集せず、コードのスキーマを変えてから
 `python -m sopran.schema_docs docs/ja/reference/schemas.md`で作り直してください。
-列は変数名、次元、単位、データ型、座標系、別名、説明です。
+列は変数名、次元、単位、データ型、座標系、時刻（時刻系・時刻の位置・積分時間）、
+品質フラグの座標、別名、説明です。
 
 ## kaguya / esa1
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| energy_flux | time, energy, look | eV/(cm^2 s sr eV) |  |  | eflux, differential_energy_flux | KAGUYA PACE ESA1 differential electron energy flux derived from counts with PACE INFO calibration tables. |
-| counts | time, energy, look | count |  |  |  | Raw ESA1 counts. |
-| energy | energy | channel |  |  |  | PACE ESA1 energy channel index by default; calibrated loads replace it with PACE INFO energy centers in eV. |
-| quality | time | flag |  |  | q, quality_flag | Quality flag. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| energy_flux | time, energy, look | eV/(cm^2 s sr eV) |  |  |  |  | eflux, differential_energy_flux | KAGUYA PACE ESA1 differential electron energy flux derived from counts with PACE INFO calibration tables. |
+| counts | time, energy, look | count |  |  |  |  |  | Raw ESA1 counts. |
+| energy | energy | channel |  |  |  |  |  | PACE ESA1 energy channel index by default; calibrated loads replace it with PACE INFO energy centers in eV. |
+| quality | time | flag |  |  |  |  | q, quality_flag | Quality flag. |
 
 ## kaguya / esa2
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| energy_flux | time, energy, look | eV/(cm^2 s sr eV) |  |  | eflux, differential_energy_flux | KAGUYA PACE ESA2 differential electron energy flux derived from counts with PACE INFO calibration tables. |
-| counts | time, energy, look | count |  |  |  | Raw ESA2 counts. |
-| energy | energy | channel |  |  |  | PACE ESA2 energy channel index by default; calibrated loads replace it with PACE INFO energy centers in eV. |
-| quality | time | flag |  |  | q, quality_flag | Quality flag. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| energy_flux | time, energy, look | eV/(cm^2 s sr eV) |  |  |  |  | eflux, differential_energy_flux | KAGUYA PACE ESA2 differential electron energy flux derived from counts with PACE INFO calibration tables. |
+| counts | time, energy, look | count |  |  |  |  |  | Raw ESA2 counts. |
+| energy | energy | channel |  |  |  |  |  | PACE ESA2 energy channel index by default; calibrated loads replace it with PACE INFO energy centers in eV. |
+| quality | time | flag |  |  |  |  | q, quality_flag | Quality flag. |
 
 ## kaguya / ima
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| energy_flux | time, energy, look | eV/(cm^2 s sr eV) |  |  | eflux, differential_energy_flux | KAGUYA PACE IMA differential ion energy flux derived from counts with PACE INFO calibration tables. |
-| counts | time, energy, look | count |  |  |  | Raw IMA counts. |
-| energy | energy | channel |  |  |  | PACE IMA energy channel index by default; calibrated loads replace it with PACE INFO energy centers in eV. |
-| quality | time | flag |  |  | q, quality_flag | Quality flag. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| energy_flux | time, energy, look | eV/(cm^2 s sr eV) |  |  |  |  | eflux, differential_energy_flux | KAGUYA PACE IMA differential ion energy flux derived from counts with PACE INFO calibration tables. |
+| counts | time, energy, look | count |  |  |  |  |  | Raw IMA counts. |
+| energy | energy | channel |  |  |  |  |  | PACE IMA energy channel index by default; calibrated loads replace it with PACE INFO energy centers in eV. |
+| quality | time | flag |  |  |  |  | q, quality_flag | Quality flag. |
 
 ## kaguya / iea
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| energy_flux | time, energy, look | eV/(cm^2 s sr eV) |  |  | eflux, differential_energy_flux | KAGUYA PACE IEA differential ion energy flux derived from counts with PACE INFO calibration tables. |
-| counts | time, energy, look | count |  |  |  | Raw IEA counts. |
-| energy | energy | channel |  |  |  | PACE IEA energy channel index by default; calibrated loads replace it with PACE INFO energy centers in eV. |
-| quality | time | flag |  |  | q, quality_flag | Quality flag. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| energy_flux | time, energy, look | eV/(cm^2 s sr eV) |  |  |  |  | eflux, differential_energy_flux | KAGUYA PACE IEA differential ion energy flux derived from counts with PACE INFO calibration tables. |
+| counts | time, energy, look | count |  |  |  |  |  | Raw IEA counts. |
+| energy | energy | channel |  |  |  |  |  | PACE IEA energy channel index by default; calibrated loads replace it with PACE INFO energy centers in eV. |
+| quality | time | flag |  |  |  |  | q, quality_flag | Quality flag. |
 
 ## kaguya / lmag
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| magnetic_field | time, component | nT |  | MOON_ME | b, lmag, bme, b_moon_me | KAGUYA LMAG magnetic field vector in the Moon Mean Earth frame. |
-| magnetic_field_gse | time, component | nT |  | GSE | bgse, b_gse | KAGUYA LMAG magnetic field vector in the GSE frame. |
-| magnetic_field_magnitude | time | nT |  |  | bmag, magnetic_field_strength | Magnitude of the KAGUYA LMAG magnetic field vector. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | MOON_ME |  |  | b, lmag, bme, b_moon_me | KAGUYA LMAG magnetic field vector in the Moon Mean Earth frame. |
+| magnetic_field_gse | time, component | nT |  | GSE |  |  | bgse, b_gse | KAGUYA LMAG magnetic field vector in the GSE frame. |
+| magnetic_field_magnitude | time | nT |  |  |  |  | bmag, magnetic_field_strength | Magnitude of the KAGUYA LMAG magnetic field vector. |
 
 ## kaguya / lrs
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| npw_rx1 | time, frequency | dB |  |  | kgy_lrs_npw_rx1 | KAGUYA LRS NPW receiver 1 spectrum. |
-| npw_rx2 | time, frequency | dB |  |  | kgy_lrs_npw_rx2 | KAGUYA LRS NPW receiver 2 spectrum. |
-| npw_mode | time | flag |  |  | kgy_lrs_npw_mode | KAGUYA LRS NPW mode flag. |
-| wfc_ex_db | time, frequency | dB |  |  | kgy_lrs_wfc_ex_db, kgy_lrs_wfc_Ex, kgy_lrs_wfc_Ex_dB | KAGUYA LRS WFC Ex raw electric-field spectrum in dB. |
-| wfc_ey_db | time, frequency | dB |  |  | kgy_lrs_wfc_ey_db, kgy_lrs_wfc_Ey, kgy_lrs_wfc_Ey_dB | KAGUYA LRS WFC Ey raw electric-field spectrum in dB. |
-| wfc_gain | time | dB |  |  | kgy_lrs_wfc_gain | KAGUYA LRS WFC gain decoded from the Gain flag. |
-| wfc_mode | time | flag |  |  | kgy_lrs_wfc_mode | Raw KAGUYA LRS WFC Mode support byte. |
-| wfc_ex_field | time, frequency | dB uV/m |  |  | wfc_ex_physical, kgy_lrs_wfc_ex_phys, kgy_lrs_wfc_Ex_phys | KAGUYA LRS WFC Ex field level after gain and band correction. |
-| wfc_ey_field | time, frequency | dB uV/m |  |  | wfc_ey_physical, kgy_lrs_wfc_ey_phys, kgy_lrs_wfc_Ey_phys | KAGUYA LRS WFC Ey field level after gain and band correction. |
-| wfc_ex_power_spectral_density | time, frequency | (V/m)^2/Hz |  |  | wfc_ex_power, kgy_lrs_wfc_ex_phys2, kgy_lrs_wfc_Ex_phys2 | KAGUYA LRS WFC Ex electric-field power spectral density. |
-| wfc_ey_power_spectral_density | time, frequency | (V/m)^2/Hz |  |  | wfc_ey_power, kgy_lrs_wfc_ey_phys2, kgy_lrs_wfc_Ey_phys2 | KAGUYA LRS WFC Ey electric-field power spectral density. |
-| wfc_xymode | time | flag |  |  | kgy_lrs_wfc_xymode | KAGUYA LRS WFC XY mode decoded from the Mode flag. |
-| wfc_fband | time | flag |  |  | kgy_lrs_wfc_fband | KAGUYA LRS WFC frequency band decoded from the Mode flag. |
-| wfc_omode | time | flag |  |  | kgy_lrs_wfc_omode | KAGUYA LRS WFC operation mode decoded from the Mode flag. |
-| wfc_pdc_ti | time | count |  |  | kgy_lrs_wfc_pdc_ti, kgy_lrs_wfc_pdc-ti | KAGUYA LRS WFC PDC-TI 48-bit spacecraft observation-time counter; this is not UTC. |
-| wfc_pdc_ti_words | time, pdc_word | counter word |  |  |  | Raw high, middle, and low uint16 words of the KAGUYA LRS WFC PDC-TI counter. |
-| wfc_postgap | time | flag |  |  | kgy_lrs_wfc_postgap | KAGUYA LRS WFC PostGap flag. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| npw_rx1 | time, frequency | dB |  |  |  |  | kgy_lrs_npw_rx1 | KAGUYA LRS NPW receiver 1 spectrum. |
+| npw_rx2 | time, frequency | dB |  |  |  |  | kgy_lrs_npw_rx2 | KAGUYA LRS NPW receiver 2 spectrum. |
+| npw_mode | time | flag |  |  |  |  | kgy_lrs_npw_mode | KAGUYA LRS NPW mode flag. |
+| wfc_ex_db | time, frequency | dB |  |  |  |  | kgy_lrs_wfc_ex_db, kgy_lrs_wfc_Ex, kgy_lrs_wfc_Ex_dB | KAGUYA LRS WFC Ex raw electric-field spectrum in dB. |
+| wfc_ey_db | time, frequency | dB |  |  |  |  | kgy_lrs_wfc_ey_db, kgy_lrs_wfc_Ey, kgy_lrs_wfc_Ey_dB | KAGUYA LRS WFC Ey raw electric-field spectrum in dB. |
+| wfc_gain | time | dB |  |  |  |  | kgy_lrs_wfc_gain | KAGUYA LRS WFC gain decoded from the Gain flag. |
+| wfc_mode | time | flag |  |  |  |  | kgy_lrs_wfc_mode | Raw KAGUYA LRS WFC Mode support byte. |
+| wfc_ex_field | time, frequency | dB uV/m |  |  |  |  | wfc_ex_physical, kgy_lrs_wfc_ex_phys, kgy_lrs_wfc_Ex_phys | KAGUYA LRS WFC Ex field level after gain and band correction. |
+| wfc_ey_field | time, frequency | dB uV/m |  |  |  |  | wfc_ey_physical, kgy_lrs_wfc_ey_phys, kgy_lrs_wfc_Ey_phys | KAGUYA LRS WFC Ey field level after gain and band correction. |
+| wfc_ex_power_spectral_density | time, frequency | (V/m)^2/Hz |  |  |  |  | wfc_ex_power, kgy_lrs_wfc_ex_phys2, kgy_lrs_wfc_Ex_phys2 | KAGUYA LRS WFC Ex electric-field power spectral density. |
+| wfc_ey_power_spectral_density | time, frequency | (V/m)^2/Hz |  |  |  |  | wfc_ey_power, kgy_lrs_wfc_ey_phys2, kgy_lrs_wfc_Ey_phys2 | KAGUYA LRS WFC Ey electric-field power spectral density. |
+| wfc_xymode | time | flag |  |  |  |  | kgy_lrs_wfc_xymode | KAGUYA LRS WFC XY mode decoded from the Mode flag. |
+| wfc_fband | time | flag |  |  |  |  | kgy_lrs_wfc_fband | KAGUYA LRS WFC frequency band decoded from the Mode flag. |
+| wfc_omode | time | flag |  |  |  |  | kgy_lrs_wfc_omode | KAGUYA LRS WFC operation mode decoded from the Mode flag. |
+| wfc_pdc_ti | time | count |  |  |  |  | kgy_lrs_wfc_pdc_ti, kgy_lrs_wfc_pdc-ti | KAGUYA LRS WFC PDC-TI 48-bit spacecraft observation-time counter; this is not UTC. |
+| wfc_pdc_ti_words | time, pdc_word | counter word |  |  |  |  |  | Raw high, middle, and low uint16 words of the KAGUYA LRS WFC PDC-TI counter. |
+| wfc_postgap | time | flag |  |  |  |  | kgy_lrs_wfc_postgap | KAGUYA LRS WFC PostGap flag. |
 
 ## kaguya / orbit
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| position | time, component | km |  | MOON_ME | rme, r_moon_me | KAGUYA spacecraft position vector in the Moon Mean Earth frame. |
-| position_gse | time, component | km |  | GSE | rgse, r_gse | KAGUYA spacecraft position vector in the GSE frame. |
-| radial_distance | time | km |  | MOON_ME | radius, r | Distance from the Moon center to the KAGUYA spacecraft. |
-| altitude | time | km |  | MOON_ME |  | KAGUYA altitude above a spherical Moon reference radius. |
-| subpoint | time, component | deg |  | MOON_ME |  | Spherical Moon subpoint longitude and latitude. |
-| sza | time | deg |  | MOON_ME |  | Solar zenith angle at the spherical Moon subpoint, computed from SPICE Sun geometry unless an explicit Sun direction vector is supplied. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| position | time, component | km |  | MOON_ME |  |  | rme, r_moon_me | KAGUYA spacecraft position vector in the Moon Mean Earth frame. |
+| position_gse | time, component | km |  | GSE |  |  | rgse, r_gse | KAGUYA spacecraft position vector in the GSE frame. |
+| radial_distance | time | km |  | MOON_ME |  |  | radius, r | Distance from the Moon center to the KAGUYA spacecraft. |
+| altitude | time | km |  | MOON_ME |  |  |  | KAGUYA altitude above a spherical Moon reference radius. |
+| subpoint | time, component | deg |  | MOON_ME |  |  |  | Spherical Moon subpoint longitude and latitude. |
+| sza | time | deg |  | MOON_ME |  |  |  | Solar zenith angle at the spherical Moon subpoint, computed from SPICE Sun geometry unless an explicit Sun direction vector is supplied. |
 
 ## kaguya / lmag / magnetic_connection
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| connected_any | time | flag | bool |  |  | Whether either magnetic-field direction intersects the sphere. |
-| connected_plus | time | flag | bool |  |  | Whether the plus magnetic-field direction intersects the sphere. |
-| connected_minus | time | flag | bool |  |  | Whether the minus magnetic-field direction intersects the sphere. |
-| footpoint_plus_lon | time | deg |  | MOON_ME |  | Plus-direction spherical footpoint longitude. |
-| footpoint_plus_lat | time | deg |  | MOON_ME |  | Plus-direction spherical footpoint latitude. |
-| footpoint_minus_lon | time | deg |  | MOON_ME |  | Minus-direction spherical footpoint longitude. |
-| footpoint_minus_lat | time | deg |  | MOON_ME |  | Minus-direction spherical footpoint latitude. |
-| distance_plus_km | time | km |  |  |  | Distance along the plus magnetic-field direction to the sphere. |
-| distance_minus_km | time | km |  |  |  | Distance along the minus magnetic-field direction to the sphere. |
-| incidence_angle_plus_deg | time | deg |  |  |  | Acute angle between plus field line and local surface normal. |
-| incidence_angle_minus_deg | time | deg |  |  |  | Acute angle between minus field line and local surface normal. |
-| altitude_km | time | km |  |  |  | Spacecraft altitude above the spherical reference radius. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| connected_any | time | flag | bool |  |  |  |  | Whether either magnetic-field direction intersects the sphere. |
+| connected_plus | time | flag | bool |  |  |  |  | Whether the plus magnetic-field direction intersects the sphere. |
+| connected_minus | time | flag | bool |  |  |  |  | Whether the minus magnetic-field direction intersects the sphere. |
+| footpoint_plus_lon | time | deg |  | MOON_ME |  |  |  | Plus-direction spherical footpoint longitude. |
+| footpoint_plus_lat | time | deg |  | MOON_ME |  |  |  | Plus-direction spherical footpoint latitude. |
+| footpoint_minus_lon | time | deg |  | MOON_ME |  |  |  | Minus-direction spherical footpoint longitude. |
+| footpoint_minus_lat | time | deg |  | MOON_ME |  |  |  | Minus-direction spherical footpoint latitude. |
+| distance_plus_km | time | km |  |  |  |  |  | Distance along the plus magnetic-field direction to the sphere. |
+| distance_minus_km | time | km |  |  |  |  |  | Distance along the minus magnetic-field direction to the sphere. |
+| incidence_angle_plus_deg | time | deg |  |  |  |  |  | Acute angle between plus field line and local surface normal. |
+| incidence_angle_minus_deg | time | deg |  |  |  |  |  | Acute angle between minus field line and local surface normal. |
+| altitude_km | time | km |  |  |  |  |  | Spacecraft altitude above the spherical reference radius. |
 
 ## artemis / fgm
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| magnetic_field | time, component | nT |  | GSE | b, fgm | FGM spin-resolution (~3 s, FGS) magnetic field vector in GSE. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | GSE | UTC, 3 s |  | b, fgm | FGM spin-resolution (~3 s, FGS) magnetic field vector in GSE. |
 
 ## artemis / esa
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| ion_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |  |  | ion_eflux, esa | ESA ion differential energy flux; the energy table is the per-record (time, energy_bin) coordinate 'energy' in eV. |
-| electron_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |  |  | electron_eflux | ESA electron differential energy flux; the energy table is the per-record (time, energy_bin) coordinate 'energy' in eV. |
-| ion_density | time | cm^-3 |  |  |  | ESA ground-processed ion density moment. |
-| ion_velocity | time, component | km/s |  | GSE | ion_bulk_velocity | ESA ground-processed ion bulk velocity moment in GSE. |
-| electron_density | time | cm^-3 |  |  |  | ESA ground-processed electron density moment. |
-| ion_data_quality | time | 1 |  |  |  | Native ESA ion moment quality flags (0 is good; missing flags are NaN). |
-| electron_data_quality | time | 1 |  |  |  | Native ESA electron moment quality flags (0 is good; missing flags are NaN). |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ion_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |  |  | UTC, interval_center |  | ion_eflux, esa | ESA ion differential energy flux; the energy table is the per-record (time, energy_bin) coordinate 'energy' in eV. |
+| electron_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |  |  | UTC, interval_center |  | electron_eflux | ESA electron differential energy flux; the energy table is the per-record (time, energy_bin) coordinate 'energy' in eV. |
+| ion_density | time | cm^-3 |  |  | UTC, interval_center | data_quality |  | ESA ground-processed ion density moment. |
+| ion_velocity | time, component | km/s |  | GSE | UTC, interval_center | data_quality | ion_bulk_velocity | ESA ground-processed ion bulk velocity moment in GSE. |
+| electron_density | time | cm^-3 |  |  | UTC, interval_center | data_quality |  | ESA ground-processed electron density moment. |
+| ion_data_quality | time | 1 |  |  | UTC, interval_center |  |  | Native ESA ion moment quality flags (0 is good; missing flags are NaN). |
+| electron_data_quality | time | 1 |  |  | UTC, interval_center |  |  | Native ESA electron moment quality flags (0 is good; missing flags are NaN). |
 
 ## artemis / state
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| position | time, component | km |  | SSE |  | THEMIS state position relative to the Moon centre in SSE coordinates. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| position | time, component | km |  | SSE | UTC, instant |  |  | THEMIS state position relative to the Moon centre in SSE coordinates. |
 
 ## wind / mfi
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| magnetic_field | time, component | nT |  | GSE |  | MFI one-minute mean magnetic field. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | GSE | UTC, interval_center, 60 s |  |  | MFI one-minute mean magnetic field. |
 
 ## wind / swe
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| proton_density | time | cm^-3 |  |  |  | SWE proton density. |
-| velocity | time, component | km/s |  | GSE |  | SWE solar wind velocity. |
-| thermal_speed | time | km/s |  |  |  | SWE most probable proton thermal speed. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| proton_density | time | cm^-3 |  |  | UTC, interval_center | data_quality |  | SWE proton density. |
+| velocity | time, component | km/s |  | GSE | UTC, interval_center | data_quality |  | SWE solar wind velocity. |
+| thermal_speed | time | km/s |  |  | UTC, interval_center | data_quality |  | SWE most probable proton thermal speed. |
 
 ## ace / mag
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| magnetic_field | time, component | nT |  | GSE |  |  |
-| magnetic_field_magnitude | time | nT |  |  |  | Provider's mean field magnitude. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | GSE | UTC, interval_start, 16 s | data_quality |  | MAG 16-second mean magnetic field vector. |
+| magnetic_field_magnitude | time | nT |  |  | UTC, interval_start, 16 s | data_quality |  | Provider's mean field magnitude. |
 
 ## ace / swepam
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| proton_density | time | cm^-3 |  |  |  |  |
-| velocity | time, component | km/s |  | GSE |  |  |
-| proton_speed | time | km/s |  |  |  |  |
-| radial_proton_temperature | time | K |  |  |  |  |
-| spacecraft_position | time, component | km |  | GSE |  | ACE position relative to Earth's center at the SWEPAM observation time. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| proton_density | time | cm^-3 |  |  | UTC, interval_start, 64 s |  |  | SWEPAM proton number density. |
+| velocity | time, component | km/s |  | GSE | UTC, interval_start, 64 s |  |  | SWEPAM solar wind velocity. |
+| proton_speed | time | km/s |  |  | UTC, interval_start, 64 s |  |  | SWEPAM solar wind bulk speed. |
+| radial_proton_temperature | time | K |  |  | UTC, interval_start, 64 s |  |  | SWEPAM radial component of the proton temperature. |
+| spacecraft_position | time, component | km |  | GSE | UTC, interval_start, 64 s |  |  | ACE position relative to Earth's center at the SWEPAM observation time. |
 
 ## im1 / rolses
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| power_spectral_density | time, frequency | mV^2/(m^2 Hz) |  |  |  |  |
-| voltage | time, frequency | mV |  |  |  |  |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| power_spectral_density | time, frequency | mV^2/(m^2 Hz) |  |  | UTC |  |  |  |
+| voltage | time, frequency | mV |  |  | UTC |  |  |  |
 
 ## blue_ghost / lms
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| magnetic_field | time, component | nT |  | Blue Ghost local east-north-up |  | Calibrated LMS magnetic field in local east, north and up components. |
-| electric_field | time, component | mV/m |  | Blue Ghost local east-north-up |  | Calibrated horizontal LMS electric field derived from differential voltages. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | Blue Ghost local east-north-up | UTC |  |  | Calibrated LMS magnetic field in local east, north and up components. |
+| electric_field | time, component | mV/m |  | Blue Ghost local east-north-up | UTC |  |  | Calibrated horizontal LMS electric field derived from differential voltages. |
 
 ## chandrayaan1 / sara.swim
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| scaling_counts | time, scaling_bin | count |  |  |  | SARA EDR scaling matrix values in archive column order. |
-| accumulation_counts | time, accumulation_bin | count |  |  |  | SARA EDR accumulation matrix values in archive column order. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| scaling_counts | time, scaling_bin | count |  |  |  |  |  | SARA EDR scaling matrix values in archive column order. |
+| accumulation_counts | time, accumulation_bin | count |  |  |  |  |  | SARA EDR accumulation matrix values in archive column order. |
 
 ## chandrayaan1 / sara.cena
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| scaling_counts | time, scaling_bin | count |  |  |  | SARA EDR scaling matrix values in archive column order. |
-| accumulation_counts | time, accumulation_bin | count |  |  |  | SARA EDR accumulation matrix values in archive column order. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| scaling_counts | time, scaling_bin | count |  |  |  |  |  | SARA EDR scaling matrix values in archive column order. |
+| accumulation_counts | time, accumulation_bin | count |  |  |  |  |  | SARA EDR accumulation matrix values in archive column order. |
 
 ## lunar_prospector / mag
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| magnetic_field | time, component | nT |  | SSE | b | 5-s magnetic field in selenocentric solar ecliptic (SSE) coordinates. |
-| magnetic_field_sel | time, component | nT |  | SEL |  | 5-s magnetic field in selenographic (SEL) Cartesian coordinates. |
-| magnetic_field_rms | time | nT |  |  |  | RMS deviation of the field within each 5-s average. |
-| position | time, component | km |  | SSE |  | Spacecraft position from the Moon centre in SSE. |
-| position_sel | time, component | km |  | SEL |  | Spacecraft position from the Moon centre in SEL. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | SSE | UTC |  | b | 5-s magnetic field in selenocentric solar ecliptic (SSE) coordinates. |
+| magnetic_field_sel | time, component | nT |  | SEL | UTC |  |  | 5-s magnetic field in selenographic (SEL) Cartesian coordinates. |
+| magnetic_field_rms | time | nT |  |  | UTC |  |  | RMS deviation of the field within each 5-s average. |
+| position | time, component | km |  | SSE | UTC |  |  | Spacecraft position from the Moon centre in SSE. |
+| position_sel | time, component | km |  | SEL | UTC |  |  | Spacecraft position from the Moon centre in SEL. |
 
 ## lunar_prospector / er
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| electron_flux | time, energy_bin | 1/(cm^2 s sr eV) |  |  |  | ~80-s omnidirectional differential electron number flux in 15 energy bins; 'energy' is the (time, energy_bin) table in effect, in eV. |
-| electron_flux_high_res | time, energy_bin | 1/(cm^2 s sr eV) |  |  |  | ~5-s omnidirectional electron number flux in two changing energy bins. |
-| electron_flux_3d | time, energy_bin, look | 1/(cm^2 s sr eV) |  |  |  | 3-D electron spectra (15 energies x 88 look directions per ~80-s spectrum) with theta, phi, velocity pitch angle and the despun-spacecraft field. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| electron_flux | time, energy_bin | 1/(cm^2 s sr eV) |  |  | UTC |  |  | ~80-s omnidirectional differential electron number flux in 15 energy bins; 'energy' is the (time, energy_bin) table in effect, in eV. |
+| electron_flux_high_res | time, energy_bin | 1/(cm^2 s sr eV) |  |  | UTC |  |  | ~5-s omnidirectional electron number flux in two changing energy bins. |
+| electron_flux_3d | time, energy_bin, look | 1/(cm^2 s sr eV) |  |  | UTC |  |  | 3-D electron spectra (15 energies x 88 look directions per ~80-s spectrum) with theta, phi, velocity pitch angle and the despun-spacecraft field. |
 
 ## moon / surface
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| dem | lat, lon | m | float64 | Moon body-fixed | elevation, height | Digital elevation model on a body-fixed lunar grid. |
-| svm | lat, lon | nT | float64 | Moon body-fixed | surface_vector_map, svm_tsunakawa2015, tsunakawa_svm2015, svm_ravat2020, lunar_magnetic_anomaly | Lunar crustal magnetic field at the surface: the Tsunakawa 2015 surface vector map (total field) or the Ravat 2020 model (selectable component). |
-| shadow | lat, lon | fraction | float64 | Moon body-fixed | shadow_map, shadow_fraction | Shadow or shadow-fraction map computed with SZA-threshold or terrain-ray DEM horizon classification. |
-| illumination | lat, lon | fraction | float64 | Moon body-fixed | illumination_map, visibility | Illumination or visibility fraction derived from solar geometry. |
-| sza | lat, lon | deg | float64 | Moon body-fixed | solar_zenith_angle | Solar zenith angle on the lunar surface. |
-| surface_temperature | lat, lon | K | float64 | Moon body-fixed |  | Diviner GCP bolometric brightness temperature in one local-time bin. |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| dem | lat, lon | m | float64 | Moon body-fixed |  |  | elevation, height | Digital elevation model on a body-fixed lunar grid. |
+| svm | lat, lon | nT | float64 | Moon body-fixed |  |  | surface_vector_map, svm_tsunakawa2015, tsunakawa_svm2015, svm_ravat2020, lunar_magnetic_anomaly | Lunar crustal magnetic field at the surface: the Tsunakawa 2015 surface vector map (total field) or the Ravat 2020 model (selectable component). |
+| shadow | lat, lon | fraction | float64 | Moon body-fixed |  |  | shadow_map, shadow_fraction | Shadow or shadow-fraction map computed with SZA-threshold or terrain-ray DEM horizon classification. |
+| illumination | lat, lon | fraction | float64 | Moon body-fixed |  |  | illumination_map, visibility | Illumination or visibility fraction derived from solar geometry. |
+| sza | lat, lon | deg | float64 | Moon body-fixed |  |  | solar_zenith_angle | Solar zenith angle on the lunar surface. |
+| surface_temperature | lat, lon | K | float64 | Moon body-fixed |  |  |  | Diviner GCP bolometric brightness temperature in one local-time bin. |
 
 ## omni / hro_5min
 
-| name | dims | units | dtype | frame | aliases | description |
-| --- | --- | --- | --- | --- | --- | --- |
-| velocity | time, component | km/s | float64 | GSE |  | Solar-wind bulk velocity vector at the bow-shock nose; NASA removes the mean Earth aberration from Vy |
-| magnetic_field | time, component | nT | float64 | GSE |  | 5-minute mean interplanetary magnetic field vector |
-| speed | time | km/s | float64 |  |  | Flow speed |
-| density | time | cm^-3 | float64 |  |  | Proton density |
-| pressure | time | nPa | float64 |  |  | Flow pressure |
-| timeshift | time | s | float64 |  |  | Shift applied by NASA from the observing spacecraft to the bow-shock nose |
-| bsn_x | time | Re | float64 | GSE |  | Bow-shock nose x position used for the NASA time shift |
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| velocity | time, component | km/s | float64 | GSE | UTC, interval_start, 300 s |  |  | Solar-wind bulk velocity vector at the bow-shock nose; NASA removes the mean Earth aberration from Vy |
+| magnetic_field | time, component | nT | float64 | GSE | UTC, interval_start, 300 s |  |  | Mean interplanetary magnetic field vector |
+| speed | time | km/s | float64 |  | UTC, interval_start, 300 s |  |  | Flow speed |
+| density | time | cm^-3 | float64 |  | UTC, interval_start, 300 s |  |  | Proton density |
+| pressure | time | nPa | float64 |  | UTC, interval_start, 300 s |  |  | Flow pressure |
+| timeshift | time | s | float64 |  | UTC, interval_start, 300 s |  |  | Shift applied by NASA from the observing spacecraft to the bow-shock nose |
+| bsn_x | time | Re | float64 | GSE | UTC, interval_start, 300 s |  |  | Bow-shock nose x position used for the NASA time shift |

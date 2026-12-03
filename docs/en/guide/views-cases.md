@@ -117,8 +117,8 @@ case.with_time("2008-02-01T03:00", "2008-02-01T04:00")   # returns a View
 case.view                                                # a View with the Case's conditions
 ```
 
-Each key resolves from the Case value, then the session settings, then the Project's `[defaults]`, then the user settings.
-`download` is the exception: session settings and environment variables (such as `SOPRAN_OFFLINE`) outrank the Case value ([Configuration](configuration.md#precedence)).
+Analysis conditions (`frame`, `time_scale`, `quality`, the region) resolve from the Case value, then the session settings, then the Project's `[defaults]`, then the user settings.
+For execution policy (`download`, `cache`, backends), session settings and environment variables (such as `SOPRAN_OFFLINE`) outrank the Case value ([Configuration](configuration.md#precedence)).
 `project.case(name, start=..., stop=...)` creates a Case on the spot without writing to `sopran.toml`.
 
 `project.save_case(name, view)` appends the view's period, region, and processing conditions to `sopran.toml`

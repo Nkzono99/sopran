@@ -484,7 +484,7 @@ def _coerce_project_root(
 
 def _validate_download(value: str) -> None:
     if value not in {"never", "missing", "always"}:
-        raise ValueError("download must be 'never', 'missing', or 'always'")
+        raise ConfigError(f"download must be 'never', 'missing', or 'always'; got {value!r}")
 
 
 def _toml_dumps(config: Mapping[str, Any]) -> str:

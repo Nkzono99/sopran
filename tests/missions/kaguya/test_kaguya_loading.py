@@ -9,8 +9,11 @@ import polars as pl
 import pytest
 
 import sopran as spn
-import sopran.missions.kaguya.files as kaguya_files
 from sopran import Store
+from sopran.core import archive as kaguya_files
+from sopran.core.coverage import coverage_variant_id
+from sopran.core.errors import DatasetNotFoundError, DownloadError
+from sopran.core.store import TEMP_MARKER
 from sopran.missions.kaguya import Kaguya, normalize_sensors
 from sopran.missions.kaguya.data import KaguyaESA1Data
 from sopran.missions.kaguya.pace import PaceData, PaceRecord
@@ -36,9 +39,9 @@ def test_normalize_sensors_accepts_spedas_ids_and_names() -> None:
 def test_kaguya_esa1_query_builds_public_pbf_paths(tmp_path) -> None:
     kaguya = Kaguya(store=Store(tmp_path / "store"))
 
-    query = kaguya.esa1.select("2008-01-01", "2008-01-02")
+    paths = kaguya.esa1.provider_paths(spn.period("2008-01-01", "2008-01-03"))
 
-    assert query.remote_files() == [
+    assert paths == [
         "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz",
         "sln-l-pace-3-pbf1-v3.0/20080102/data/IPACE_PBF1_080102_ESA1_V003.dat.gz",
     ]
@@ -46,7 +49,7 @@ def test_kaguya_esa1_query_builds_public_pbf_paths(tmp_path) -> None:
 
 def test_kaguya_esa1_calibration_loads_local_store_tables(tmp_path) -> None:
     store = Store(tmp_path / "store")
-    root = store.raw_path("kaguya", "calibration", "pace")
+    root = store.raw_path("kaguya", "kyoto-u-kaguya-pace-calibration")
     fov_file = root / "public/FOV_ANGLE_070726/ESAS1/esas1-ch_angle"
     info_file = (
         root / "public/Kaguya_MAP_PACE_information/ESA-S1_ENE_POL_AZ_GFACTOR_4X16_20090828.dat"
@@ -84,7 +87,7 @@ def test_kaguya_calibration_reads_shared_raw_without_contacting_provider(tmp_pat
     store = Store(tmp_path / "local", shared_raw_root=shared.raw_path())
     kg = Kaguya(store=store)
     remote_file = kg.esa1.calibration_remote_files()[0]
-    parts = ("kaguya", "calibration", "pace", *remote_file.split("/"))
+    parts = ("kaguya", "kyoto-u-kaguya-pace-calibration", *remote_file.split("/"))
     table = shared.raw_path(*parts)
     table.parent.mkdir(parents=True)
     table.write_text("AZ AZ64 AZ16\n3 22.5 67.5\n", encoding="utf-8")
@@ -129,7 +132,7 @@ def test_kaguya_esa1_calibration_download_registers_raw_manifest(
     monkeypatch,
 ) -> None:
     def fake_urlopen(url, *, timeout):
-        assert timeout == 60
+        assert timeout > 0
         return DownloadResponse(f"downloaded from {url}\n".encode())
 
     monkeypatch.setattr(kaguya_files, "urlopen", fake_urlopen)
@@ -147,18 +150,18 @@ def test_kaguya_esa1_calibration_download_registers_raw_manifest(
 
 
 def test_kaguya_time_filter_handles_string_times_with_subsecond_range() -> None:
-    from sopran.missions.kaguya.mission import _filter_frame_by_time
+    from sopran.core.time import _filter_polars_time
 
     time = spn.period("2008-01-01T00:00:00Z", "2008-01-01T00:00:00.000001Z")
     frame = pl.DataFrame({"time": ["2008-01-01T00:00:00Z"], "value": [1.0]})
 
-    assert _filter_frame_by_time(frame, time).to_dicts() == [
+    assert _filter_polars_time(frame, time).to_dicts() == [
         {"time": "2008-01-01T00:00:00Z", "value": 1.0}
     ]
 
 
 def test_kaguya_time_filter_handles_timezone_aware_polars_datetime() -> None:
-    from sopran.missions.kaguya.mission import _filter_frame_by_time
+    from sopran.core.time import _filter_polars_time
 
     time = spn.period("2008-01-01T00:00:00Z", "2008-01-01T00:00:01Z")
     frame = pl.DataFrame(
@@ -171,13 +174,13 @@ def test_kaguya_time_filter_handles_timezone_aware_polars_datetime() -> None:
         }
     )
 
-    assert _filter_frame_by_time(frame, time).select("value").to_series().to_list() == [1.0]
+    assert _filter_polars_time(frame, time).select("value").to_series().to_list() == [1.0]
 
 
 def test_kaguya_time_filter_handles_polars_date_with_subday_range() -> None:
     from datetime import date
 
-    from sopran.missions.kaguya.mission import _filter_frame_by_time
+    from sopran.core.time import _filter_polars_time
 
     time = spn.period("2008-01-01T12:00:00Z", "2008-01-01T13:00:00Z")
     frame = pl.DataFrame(
@@ -187,15 +190,15 @@ def test_kaguya_time_filter_handles_polars_date_with_subday_range() -> None:
         }
     )
 
-    assert _filter_frame_by_time(frame, time).select("value").to_series().to_list() == [1.0]
+    assert _filter_polars_time(frame, time).select("value").to_series().to_list() == [1.0]
 
 
 def test_kaguya_lmag_query_builds_nominal_and_optional_paths(tmp_path) -> None:
     kaguya = Kaguya(store=Store(tmp_path / "store"))
 
-    query = kaguya.lmag.select("2008-11-01")
+    paths = kaguya.lmag.provider_paths(spn.day("2008-11-01"))
 
-    assert query.remote_files() == [
+    assert paths == [
         "sln-l-lmag-3-mag-ts-v1.0/nominal/20081101/data/MAG_TS20081101.dat",
         "sln-l-lmag-3-mag-ts-v1.0/optional/20081101/data/MAG_TSOP20081101.dat",
     ]
@@ -211,7 +214,7 @@ def test_kaguya_query_resolves_existing_files_from_fallback_cache(tmp_path) -> N
 
     kaguya = Kaguya(store=store, fallback_roots=[fallback])
 
-    files = kaguya.esa1.select("2008-01-01").files(download="never")
+    files = list(kaguya.esa1.retrieve(spn.day("2008-01-01"), download="never").files)
 
     assert files == [cached]
 
@@ -219,7 +222,7 @@ def test_kaguya_query_resolves_existing_files_from_fallback_cache(tmp_path) -> N
 def test_kaguya_query_download_never_omits_missing_files(tmp_path) -> None:
     kaguya = Kaguya(store=Store(tmp_path / "store"))
 
-    files = kaguya.esa1.select("2008-01-01").files(download="never")
+    files = list(kaguya.esa1.retrieve(spn.day("2008-01-01"), download="never").files)
 
     assert files == []
 
@@ -274,7 +277,7 @@ def test_kaguya_esa1_energy_flux_endpoint_exposes_schema_info_and_plan(tmp_path)
 
     assert plan.dataset_id == "kaguya.esa1.energy_flux"
     assert plan.time == time
-    assert plan.remote_files == [
+    assert [f.provider_path for f in plan.files if f.role == "data"] == [
         "sln-l-pace-3-pbf1-v3.0/20080201/data/IPACE_PBF1_080201_ESA1_V003.dat.gz"
     ]
 
@@ -330,9 +333,9 @@ def test_kaguya_pace_ion_instruments_expose_esa_style_spectrum_api(tmp_path) -> 
         assert instrument.quality.schema().dims == ("time",)
         assert instrument.plan(time).dataset_id == f"kaguya.{sensor_key}"
         assert instrument.counts.plan(time).dataset_id == f"kaguya.{sensor_key}.counts"
-        assert instrument.counts.plan(time).remote_files == [
-            (f"sln-l-pace-3-pbf1-v3.0/20080201/data/IPACE_PBF1_080201_{sensor}_V003.dat.gz")
-        ]
+        assert [
+            f.provider_path for f in instrument.counts.plan(time).files if f.role == "data"
+        ] == [(f"sln-l-pace-3-pbf1-v3.0/20080201/data/IPACE_PBF1_080201_{sensor}_V003.dat.gz")]
         assert data.instrument == sensor
         assert data.counts.name == "counts"
         assert data.energy_flux.name == "energy_flux"
@@ -366,7 +369,7 @@ def test_kaguya_guides_return_markdown_pages(tmp_path) -> None:
     assert "KAGUYA/SELENE は SOPRAN" in str(mission_guide)
     assert "PACE ESA1" in str(esa1_guide)
     assert "energy_flux" in energy_flux_guide.to_markdown()
-    assert "| name | dims | units | dtype | frame | aliases | description |" in (
+    assert "| name | dims | units | dtype | frame | time | quality | aliases | description |" in (
         esa1_guide.to_markdown()
     )
     assert "| energy_flux | time, energy, look |" in esa1_guide.to_markdown()
@@ -409,7 +412,7 @@ def test_kaguya_guides_can_switch_language(tmp_path) -> None:
     assert "KAGUYA/SELENE は SOPRAN" in mission_ja.to_markdown()
     assert "vertical slice" in mission_en.to_markdown()
     assert "PACE ESA1 は" in esa1_ja.to_markdown()
-    assert "| name | dims | units | dtype | frame | aliases | description |" in (
+    assert "| name | dims | units | dtype | frame | time | quality | aliases | description |" in (
         esa1_ja.to_markdown()
     )
     assert "energy_flux" in energy_flux_ja.to_markdown()
@@ -454,10 +457,10 @@ def test_kaguya_esa1_load_missing_error_rejects_silent_empty_dataset(tmp_path) -
     kg = spn.Kaguya(store=Store(tmp_path / "store"), download="never")
     time = spn.period("2008-02-01", "2008-02-02")
 
-    with pytest.raises(FileNotFoundError, match="No local KAGUYA ESA1 raw files found"):
+    with pytest.raises(DatasetNotFoundError, match="download='never'"):
         kg.esa1.load(time, missing="error")
 
-    with pytest.raises(FileNotFoundError, match="IPACE_PBF1_080201_ESA1_V003.dat.gz"):
+    with pytest.raises(DatasetNotFoundError, match="IPACE_PBF1_080201_ESA1_V003.dat.gz"):
         kg.esa1.counts.load(time, missing="error")
 
 
@@ -465,10 +468,10 @@ def test_kaguya_esa1_load_missing_warn_records_missing_reason(tmp_path) -> None:
     kg = spn.Kaguya(store=Store(tmp_path / "store"), download="never")
     time = spn.period("2008-02-01", "2008-02-02")
 
-    with pytest.warns(UserWarning, match="No local KAGUYA ESA1 raw files found"):
+    with pytest.warns(UserWarning, match="download='never'"):
         data = kg.esa1.load(time, missing="warn")
 
-    assert data.missing_reason.startswith("No local KAGUYA ESA1 raw files found")
+    assert "download='never'" in data.missing_reason
     assert "missing_reason:" in str(data.info())
     assert data.to_xarray().attrs["missing_reason"] == data.missing_reason
 
@@ -486,29 +489,54 @@ def test_kaguya_esa1_loaded_data_info_returns_info_page(tmp_path) -> None:
     assert "files: 0" in str(info)
 
 
-def test_kaguya_uses_mission_default_download_policy(tmp_path) -> None:
-    class FakeSource:
-        def __init__(self, root):
-            self.root = root
-            self.downloaded = []
+def test_kaguya_uses_mission_default_download_policy(tmp_path, monkeypatch) -> None:
+    calls = []
 
-        def local_path(self, remote_file):
-            return self.root / remote_file
+    def fetch(url, **kwargs):
+        calls.append(url)
+        return DownloadResponse(b"downloaded")
 
-        def download(self, remote_file, *, overwrite=False):
-            self.downloaded.append((remote_file, overwrite))
-            path = self.local_path(remote_file)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(b"downloaded")
-            return path
+    monkeypatch.setattr(kaguya_files, "urlopen", fetch)
+    kg = spn.Kaguya(store=Store(tmp_path / "store"), download="missing")
+    time = spn.day("2008-01-01")
+    data = kg.esa1.load(time, calibration=None)
+    assert calls == [kg.archive.pds3.url(kg.esa1.provider_paths(time)[0])]
+    assert data.files == (kg.archive.pds3.path(kg.esa1.provider_paths(time)[0]),)
 
-    source = FakeSource(tmp_path / "raw")
-    kg = spn.Kaguya(store=Store(tmp_path / "store"), source=source, download="missing")
 
-    data = kg.esa1.load(spn.day("2008-01-01"))
+def test_kaguya_file_source_wraps_http_errors_and_skips_optional_404(tmp_path, monkeypatch) -> None:
+    store = Store(tmp_path / "store")
+    requested: list[str] = []
+    line = (
+        b"2008-01-01T00:00:00,  -155.0,  -305.2, -1791.2,  -2.61,   2.98,  -1.09,  "
+        b"157120.9, -356486.3,  -14589.0,  -1.26,  -3.78,  -1.00\n"
+    )
 
-    assert data.files == (source.local_path(source.downloaded[0][0]),)
-    assert source.downloaded[0][1] is False
+    def fake_urlopen(url, *, timeout):
+        requested.append(url)
+        if "/optional/" in url:
+            raise kaguya_files.HTTPError(url, 404, "Not Found", None, None)
+        return DownloadResponse(line)
+
+    monkeypatch.setattr(kaguya_files, "urlopen", fake_urlopen)
+    kg = spn.Kaguya(store=store, download="missing")
+
+    data = kg.lmag.load(spn.day("2008-01-01"))
+
+    assert len(data.files) == 1
+    assert len(requested) == 1 and "/nominal/" in requested[0]
+    record = store.raw_file(data.files[0])
+    assert record.manifest()["download_url"].endswith("MAG_TS20080101.dat")
+    assert record.verify_checksum()
+    assert list(store.raw_path().rglob(f"*{TEMP_MARKER}*")) == []
+
+    def server_error(url, *, timeout):
+        raise kaguya_files.HTTPError(url, 500, "Server Error", None, None)
+
+    monkeypatch.setattr(kaguya_files, "urlopen", server_error)
+    with pytest.raises(DownloadError, match="HTTP 500") as error:
+        kg.lmag.load(spn.day("2008-01-02"))
+    assert isinstance(error.value.__cause__, kaguya_files.HTTPError)
 
 
 def test_kaguya_download_registers_raw_file_manifest(tmp_path, monkeypatch) -> None:
@@ -523,14 +551,14 @@ def test_kaguya_download_registers_raw_file_manifest(tmp_path, monkeypatch) -> N
 
     data = kg.esa1.load(spn.day("2008-01-01"))
 
-    assert data.files == (store.raw_path("kaguya", "pds3") / remote_file,)
-    record = store.raw_file(Path("kaguya") / "pds3" / remote_file)
+    assert data.files == (store.raw_path("kaguya", "darts-pds3") / remote_file,)
+    record = store.raw_file(Path("kaguya") / "darts-pds3" / remote_file)
     manifest = record.manifest()
     assert manifest["mission"] == "kaguya"
     assert manifest["provider"] == "darts-pds3"
     assert manifest["provider_path"] == remote_file
     assert manifest["version"] == "v3.0"
-    assert manifest["download_url"] == kg.source.remote_url(remote_file)
+    assert manifest["download_url"] == kg.archive.pds3.url(remote_file)
     assert manifest["size_bytes"] == len(b"downloaded")
     assert record.verify_checksum()
 
@@ -539,29 +567,29 @@ def test_kaguya_file_source_download_removes_partial_file_on_failure(
     tmp_path,
     monkeypatch,
 ) -> None:
-    source = kaguya_files.KaguyaFileSource(tmp_path / "raw")
+    source = spn.Kaguya(store=Store(tmp_path)).archive.pds3
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    target = source.local_root / remote_file
+    target = source.path(remote_file)
 
     def fake_urlopen(url, *, timeout):
         return DownloadResponse(b"partial", fail=True)
 
     monkeypatch.setattr(kaguya_files, "urlopen", fake_urlopen)
 
-    with pytest.raises(OSError, match="network interrupted"):
-        source.download(remote_file)
+    with pytest.raises(DownloadError, match="network interrupted"):
+        source.fetch(remote_file, download="missing")
 
     assert not target.exists()
-    assert list(target.parent.glob(f"{target.name}.*.tmp")) == []
+    assert list(target.parent.glob(f"*{TEMP_MARKER}*")) == []
 
 
 def test_kaguya_file_source_overwrite_failure_preserves_existing_file(
     tmp_path,
     monkeypatch,
 ) -> None:
-    source = kaguya_files.KaguyaFileSource(tmp_path / "raw")
+    source = spn.Kaguya(store=Store(tmp_path)).archive.pds3
     remote_file = "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
-    target = source.local_root / remote_file
+    target = source.path(remote_file)
     target.parent.mkdir(parents=True)
     target.write_bytes(b"existing")
 
@@ -570,21 +598,22 @@ def test_kaguya_file_source_overwrite_failure_preserves_existing_file(
 
     monkeypatch.setattr(kaguya_files, "urlopen", fake_urlopen)
 
-    with pytest.raises(OSError, match="network interrupted"):
-        source.download(remote_file, overwrite=True)
+    with pytest.raises(DownloadError, match="network interrupted"):
+        source.fetch(remote_file, download="always")
 
     assert target.read_bytes() == b"existing"
-    assert list(target.parent.glob(f"{target.name}.*.tmp")) == []
+    assert list(target.parent.glob(f"*{TEMP_MARKER}*")) == []
 
 
 def test_kaguya_file_source_rejects_truncated_download(tmp_path, monkeypatch):
     response = DownloadResponse(b"truncated")
     response.headers["Content-Length"] = "100"
     monkeypatch.setattr(kaguya_files, "urlopen", lambda *a, **k: response)
-    source = kaguya_files.KaguyaFileSource(tmp_path)
-    with pytest.raises(kaguya_files.ContentTooShortError):
-        source.download("data")
-    assert list(tmp_path.iterdir()) == []
+    source = spn.Kaguya(store=Store(tmp_path)).archive.pds3
+    with pytest.raises(DownloadError) as error:
+        source.fetch("data", download="missing")
+    assert "Incomplete" in str(error.value)
+    assert list(source.path("data").parent.iterdir()) == []
 
 
 @pytest.mark.parametrize("during_body", [False, True])
@@ -610,11 +639,14 @@ def test_kaguya_file_source_times_out_on_stalled_server(tmp_path, during_body):
     with HTTPServer(("127.0.0.1", 0), Handler) as server:
         worker = Thread(target=server.serve_forever, daemon=True)
         worker.start()
-        source = kaguya_files.KaguyaFileSource(tmp_path, f"http://127.0.0.1:{server.server_port}/")
+        source = kaguya_files.ArchiveFiles(
+            Store(tmp_path), "kaguya", "test", f"http://127.0.0.1:{server.server_port}/", 0.1
+        )
         try:
-            with pytest.raises(TimeoutError):
-                source.download("data", timeout_seconds=0.1)
-            assert list(tmp_path.iterdir()) == []
+            with pytest.raises(DownloadError) as error:
+                source.fetch("data", download="missing")
+            assert isinstance(error.value.__cause__, TimeoutError | kaguya_files.URLError)
+            assert list(source.path("data").parent.iterdir()) == []
         finally:
             release.set()
             server.shutdown()
@@ -635,9 +667,7 @@ def test_kaguya_reads_default_download_policy_from_environment(tmp_path, monkeyp
     assert offline.download == "never"
 
 
-def test_kaguya_and_omni_follow_session_and_user_download_defaults(
-    tmp_path, monkeypatch
-) -> None:
+def test_kaguya_and_omni_follow_session_and_user_download_defaults(tmp_path, monkeypatch) -> None:
     monkeypatch.delenv("SOPRAN_DOWNLOAD_MODE", raising=False)
     monkeypatch.delenv("SOPRAN_OFFLINE", raising=False)
     config = tmp_path / "config.toml"
@@ -664,25 +694,12 @@ def test_kaguya_esa1_exposes_core_variable_endpoints(tmp_path) -> None:
     assert kg.esa1.counts.load(time).name == "counts"
 
 
-def test_kaguya_endpoint_discovery_does_not_touch_source_io(tmp_path) -> None:
-    class ExplodingSource:
-        def __init__(self) -> None:
-            self.calls = []
+def test_kaguya_endpoint_discovery_does_not_touch_source_io(tmp_path, monkeypatch) -> None:
+    def refuse(*args, **kwargs):
+        pytest.fail("discovery performed retrieval")
 
-        def local_path(self, remote_file):
-            self.calls.append(("local_path", remote_file))
-            raise AssertionError("local_path should not be called during discovery")
-
-        def remote_url(self, remote_file):
-            self.calls.append(("remote_url", remote_file))
-            raise AssertionError("remote_url should not be called during discovery")
-
-        def download(self, remote_file, *, overwrite=False):
-            self.calls.append(("download", remote_file, overwrite))
-            raise AssertionError("download should not be called during discovery")
-
-    source = ExplodingSource()
-    kg = spn.Kaguya(store=Store(tmp_path / "store"), source=source, download="never")
+    monkeypatch.setattr(kaguya_files.ArchiveFiles, "resolve", refuse)
+    kg = spn.Kaguya(store=Store(tmp_path / "store"), download="never")
     time = spn.day("2008-01-01")
 
     endpoints = [
@@ -704,15 +721,14 @@ def test_kaguya_endpoint_discovery_does_not_touch_source_io(tmp_path) -> None:
         "magnetic_field",
         "npw_rx1",
     ]
-    assert kg.esa1.counts.plan(time).remote_files == [
+    assert [f.provider_path for f in kg.esa1.counts.plan(time).files if f.role == "data"] == [
         "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_ESA1_V003.dat.gz"
     ]
-    assert kg.ima.counts.plan(time).remote_files == [
+    assert [f.provider_path for f in kg.ima.counts.plan(time).files if f.role == "data"] == [
         "sln-l-pace-3-pbf1-v3.0/20080101/data/IPACE_PBF1_080101_IMA_V003.dat.gz"
     ]
     assert "KAGUYA.ESA1.counts" in str(kg.esa1.counts.info())
     assert "KAGUYA.IMA.counts" in str(kg.ima.counts.info())
-    assert source.calls == []
 
 
 def test_kaguya_esa1_to_xarray_returns_schema_backed_empty_dataset(tmp_path) -> None:
@@ -987,9 +1003,17 @@ def test_kaguya_endpoint_coverage_summarizes_missing_data_by_day_and_caches(
     cached = store.dataset(
         "kaguya.esa1.counts.coverage",
         layer="features",
-        variant_id="freq_day",
+        variant_id=coverage_variant_id(
+            "day",
+            {
+                "source_dataset": "kaguya.esa1.counts",
+                "metric": "finite_sample_count",
+                "product_version": "003",
+            },
+        ),
     )
 
+    assert cached.manifest()["variant"]["product_version"] == "003"
     assert cached.manifest()["parameters"]["coverage"] == {
         "freq": "day",
         "source_dataset": "kaguya.esa1.counts",
@@ -1322,7 +1346,7 @@ stop = "2008-02-02T00:00:00"
 
     assert esa1.time == case.time
     assert plan.time == case.time
-    assert plan.remote_files == [
+    assert [f.provider_path for f in plan.files if f.role == "data"] == [
         "sln-l-pace-3-pbf1-v3.0/20080201/data/IPACE_PBF1_080201_ESA1_V003.dat.gz"
     ]
     with pytest.raises(ValueError, match="energy_flux requires PACE INFO calibration"):

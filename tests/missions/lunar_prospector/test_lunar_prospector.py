@@ -9,9 +9,8 @@ import numpy as np
 import pytest
 
 import sopran as spn
-from sopran.missions.lunar_prospector import files as lp_files
+from sopran.core import archive as lp_files
 from sopran.missions.lunar_prospector.files import (
-    LpFileSource,
     lp_provider_path,
     lp_support_path,
     volume_for,
@@ -70,21 +69,21 @@ def _three_d_table() -> str:
 
 def _store_with_day(tmp_path) -> spn.Store:
     store = spn.Store(tmp_path / "store")
-    source = LpFileSource(store)
+    source = spn.LunarProspector(store=store).files
     day = date(1998, 2, 1)
     for dataset, text in (
         ("MAG", _mag_table()),
         ("ER_LO_TS", _er_table()),
         ("ER_3DIST", _three_d_table()),
     ):
-        path = source.local_path(str(lp_provider_path(dataset, day)))
+        path = source.path(str(lp_provider_path(dataset, day)))
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="ascii", newline="")
     for dataset, name, text in (
         ("ER_LO_TS", "E_BINS.TAB", _energy_bins()),
         ("ER_3DIST", "THETA.TAB", _theta()),
     ):
-        path = source.local_path(lp_support_path(dataset, name))
+        path = source.path(lp_support_path(dataset, name))
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="ascii", newline="")
     return store
@@ -151,11 +150,11 @@ def test_er_3d_groups_records_into_spectra(tmp_path) -> None:
 
 def test_high_resolution_er_uses_its_own_two_energy_bins(tmp_path) -> None:
     store = _store_with_day(tmp_path)
-    source = LpFileSource(store)
-    table = source.local_path("LP_1201/DATA/ER_HI_TS/98_02FEB/EH980201.TAB")
+    source = spn.LunarProspector(store=store).files
+    table = source.path("LP_1201/DATA/ER_HI_TS/98_02FEB/EH980201.TAB")
     table.parent.mkdir(parents=True)
     table.write_text("1998-02-01T00:00:02 0 9.999E-99\n", encoding="ascii")
-    bins = source.local_path(lp_support_path("ER_HI_TS", "E_BINS.TAB"))
+    bins = source.path(lp_support_path("ER_HI_TS", "E_BINS.TAB"))
     bins.write_text("884908800. 1998-01-01T00:00:00Z 1238.369 337.421\n", encoding="ascii")
     er = spn.LunarProspector(store=store, download="never").er.electron_flux_high_res
     actual = er.load(spn.day("1998-02-01")).to_xarray()
@@ -184,7 +183,7 @@ def test_days_outside_the_mission_or_without_files_are_gaps(tmp_path) -> None:
 
     empty = lp.mag.magnetic_field.load(spn.day("1997-12-01"))
     online = spn.LunarProspector(store=spn.Store(tmp_path / "s2"), download="missing")
-    with pytest.raises(spn.DatasetNotFoundError, match="1998-01-16 to 1999-07-29"):
+    with pytest.raises(spn.DatasetNotFoundError, match="outside the product"):
         # Outside the mission nothing is fetched, not even the energy table.
         online.er.electron_flux.load(spn.day("1997-12-01"), missing="error")
     with pytest.warns(UserWarning, match="download='never'"):
@@ -227,6 +226,26 @@ def test_tables_are_downloaded_once_and_missing_days_are_gaps(tmp_path, monkeypa
     assert urls == [base + "MA980201.TAB", base + "MA980202.TAB"]
     assert [path.name for path in first.files] == ["MA980201.TAB"]
     assert store.raw_files(mission="lunar_prospector", provider="pds-ppi").height == 1
+
+
+@pytest.mark.parametrize("failure", ["http", "timeout", "short"])
+def test_download_failures_raise_download_error(tmp_path, monkeypatch, failure) -> None:
+    def fake_urlopen(url: str, timeout: float) -> _Response:
+        if failure == "http":
+            raise HTTPError(url, 500, "Server Error", Message(), None)
+        if failure == "timeout":
+            raise TimeoutError("timed out")
+        response = _Response(b"partial")
+        response.headers.replace_header("Content-Length", "100")
+        return response
+
+    monkeypatch.setattr(lp_files, "urlopen", fake_urlopen)
+    source = spn.LunarProspector(store=spn.Store(tmp_path / "store")).files
+    provider_path = str(lp_provider_path("MAG", date(1998, 2, 1)))
+    with pytest.raises(spn.DownloadError, match="MA980201.TAB"):
+        source.fetch(provider_path, download="missing")
+    target = source.path(provider_path)
+    assert list(target.parent.iterdir()) == []
 
 
 def test_lunar_prospector_is_reachable_from_views_and_ids(tmp_path) -> None:

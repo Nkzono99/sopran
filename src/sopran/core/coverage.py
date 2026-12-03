@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Literal
+from hashlib import sha256
+from typing import TYPE_CHECKING, Any, Literal
+
+if TYPE_CHECKING:
+    import polars as pl
 
 from sopran.core.errors import DatasetNotFoundError
 from sopran.core.schema import InstrumentSchema, VariableSchema
@@ -30,9 +35,27 @@ def coverage_dataset_id(source_dataset_id: str) -> str:
     return f"{source_dataset_id}.coverage"
 
 
-def coverage_variant_id(freq: str) -> str:
+def coverage_variant(freq: str, settings: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Variant metadata of a coverage table: ``freq`` and every result-affecting setting.
+
+    ``settings`` must be JSON values (source dataset, product version, calibration
+    hash, ...); they become part of the Store variant and its ID.
+    """
+
     validate_coverage_freq(freq)
-    return f"freq_{freq}"
+    variant = {"freq": freq, **dict(settings or {})}
+    json.dumps(variant, sort_keys=True)  # reject values that cannot be stored
+    return variant
+
+
+def coverage_variant_id(freq: str, settings: Mapping[str, Any] | None = None) -> str:
+    """Store variant ID: ``freq_<freq>``, plus a content hash when ``settings`` are given."""
+
+    variant = coverage_variant(freq, settings)
+    if not settings:
+        return f"freq_{freq}"
+    payload = json.dumps(variant, sort_keys=True, separators=(",", ":"))
+    return f"freq_{freq}_{sha256(payload.encode('utf-8')).hexdigest()[:16]}"
 
 
 def validate_coverage_freq(freq: str) -> None:
@@ -97,7 +120,7 @@ def coverage_frame_from_xarray(
     product: str,
     expected_remote_files: Mapping[str, int] | None = None,
     available_source_files: Mapping[str, int] | None = None,
-) -> Any:
+) -> pl.DataFrame:
     import numpy as np
     import polars as pl
 
@@ -155,17 +178,24 @@ def read_cached_coverage_frame(
     layer: str,
     variant_id: str,
     time: TimeRange,
-) -> Any | None:
+    expected_variant: Mapping[str, Any] | None = None,
+) -> pl.DataFrame | None:
+    """Cached coverage rows for ``time``; ``None`` when absent, partial or of other settings."""
+
     try:
         record = store.dataset(dataset_id, layer=layer, variant_id=variant_id)
     except DatasetNotFoundError:
         return None
+    if expected_variant is not None:
+        stored = record.manifest().get("variant") or {}
+        if any(stored.get(name) != value for name, value in expected_variant.items()):
+            return None
     if not _record_covers_time_range(record, time):
         return None
     return filter_coverage_frame(record.scan(dataset_id=dataset_id).collect(), time)
 
 
-def filter_coverage_frame(frame: Any, time: TimeRange) -> Any:
+def filter_coverage_frame(frame: pl.DataFrame, time: TimeRange) -> pl.DataFrame:
     import polars as pl
 
     start = time.start.replace(tzinfo=None)

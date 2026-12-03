@@ -5,9 +5,10 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
+from sopran.core.config import resolve_download_mode
 from sopran.core.plotting import PlotItem, PlotStack, stack
 from sopran.core.sources import build_source, source_names
-from sopran.core.time import TimeRange, day, period
+from sopran.core.time import TimeRange, day, normalize_time_scale, period
 from sopran.frames import FrameContext
 from sopran.maps import Region
 
@@ -70,7 +71,9 @@ class ViewContext:
             "spice_kernels",
             tuple(Path(path) for path in self.spice_kernels),
         )
-        object.__setattr__(self, "time_scale", self.time_scale.lower())
+        object.__setattr__(self, "time_scale", normalize_time_scale(self.time_scale))
+        if self.download is not None:
+            object.__setattr__(self, "download", resolve_download_mode(self.download))
 
     def metadata(self) -> dict[str, Any]:
         return {

@@ -17,9 +17,14 @@ and moving to another machine in [Moving A Store](../guide/store-sync.md).
 ## Source files
 
 ```text
-raw/<mission>/<provider>/<provider path>/<filename>
-raw/<mission>/<provider>/<provider path>/<filename>.sopran.json
+raw/<mission>/<provider>/<provider_path>
+raw/<mission>/<provider>/<provider_path>.sopran.json
 ```
+
+`provider_path` is the file's path in the provider's archive; the source URL is the provider's base URL followed by this path.
+For example, ARTEMIS P1 FGM is stored at `raw/artemis/nasa-spdf/themis/thb/l2/fgm/2011/thb_l2_fgm_20110701_v01.cdf`
+and a NAIF generic kernel at `raw/spice/naif-generic-kernels/generic_kernels/lsk/naif0012.tls`.
+`<mission>` is the mission name, or `spice` for generic SPICE kernels.
 
 The sidecar JSON records:
 
@@ -29,6 +34,17 @@ The sidecar JSON records:
 | `filename`, `mission`, `provider`, `provider_path`, `version` | Identification at the provider |
 | `download_url`, `acquired_at` | Source URL and retrieval time (UTC) |
 | `checksum`, `size_bytes` | sha256 and size in bytes |
+| `migrated_without_manifest` | `true` when migration registered a file that had no sidecar |
+
+### Migrating from earlier layouts
+
+Earlier versions stored some source files elsewhere (`raw/artemis/themis/`, `raw/omni/omni2_YYYY.dat`, `raw/kaguya/pds3/`,
+`raw/spice/kernels/`, and others). `sopran-store migrate-raw` finds each file's new location from a migration rule its mission
+registered or from the sidecar's `mission`, `provider`, and `provider_path`, and moves the file and its sidecar
+([Command Line](cli.md#sopran-store)). Dataset manifests that cite moved files, for example in `source_files`, are rewritten.
+A file whose destination already exists is listed under `conflicts` instead of being overwritten, and files with neither a rule
+nor a sidecar are listed under `unmanaged` and left in place. The changes are recorded in
+`registry/raw-migration-<UTC time>.jsonl` (JSON Lines, appended before each change). Run `sopran-store revert-raw <journal>` to restore the previous layout. It checks each migrated file’s SHA-256 first and stops if its contents have changed.
 
 ## Datasets
 
@@ -60,11 +76,15 @@ features/kaguya/lmag/magnetic_connection/variants/sphere_1737.4_both/
 | `status` | `scratch`, `candidate` (default), `adopted`, `deprecated` |
 | `managed` | Whether SOPRAN creates and reuses the dataset by itself; the default target of synchronization |
 | `time_coverage` | Time range of the data |
-| `source_files`, `source_datasets` | Input source files (root-relative inside the Store) and input datasets |
+| `source_files`, `source_datasets` | Input files inside the Store (root-relative paths) and input datasets |
+| `external_source_files` | Input files outside the Store (such as local SPICE kernels). Only `name`, `checksum` (sha256), and `size_bytes` are recorded, never a path. Files that could not be read at write time have `null` `checksum` and `size_bytes`. Present only when there are external inputs |
 | `provenance` | Pipeline stages, time range, download policy, run ID, analysis conditions (`context`), and so on |
 | `parameters` | Settings used to create the data, such as processing history (`operations`) and alignment settings (`alignment`) |
 | `partitioning` | How shards are split (for example `["year", "month", "day"]`) |
 | `producer`, `software`, `created_at` | Producing process, SOPRAN and Python versions, creation time |
+
+Absolute paths outside the Store that earlier versions wrote into `source_files` are still read. They are treated as external inputs,
+and `store.verify_dataset()` checks only the source files inside the Store.
 
 Parquet datasets record how schema dimensions map to table columns in `storage_layout`.
 

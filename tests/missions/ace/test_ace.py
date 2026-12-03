@@ -92,8 +92,55 @@ def test_missing_days_offline(tmp_path):
     assert empty.files == ()
     assert empty.xr.shape == (0, 3)
     assert empty.xr.data_quality.shape == (0,)
-    with pytest.raises(spn.DatasetNotFoundError, match="2008-02-01"):
+    assert [(unit.reason, unit.provider_path) for unit in empty.missing] == [
+        ("not_downloaded", "mag/level_2_cdaweb/mfi_h0/2008/ac_h0_mfi_20080201_v*.cdf")
+    ]
+    assert empty.missing[0].time == spn.day("2008-02-01")
+    with pytest.raises(spn.DatasetNotFoundError, match="20080201"):
         field.load(missing="error")
+
+
+def test_plan_coverage_and_no_records(tmp_path):
+    store = spn.Store(tmp_path / "store")
+    folder = store.raw_path("ace", "nasa-spdf", "mag", "level_2_cdaweb", "mfi_h0", "2008")
+    write_product(
+        folder / "ac_h0_mfi_20080201_v10.cdf",
+        {"BGSEc": [[3, 4, 0]] * 3, "Magnitude": [5, 5, 5], "Q_FLAG": [0, 0, 0]},
+    )
+    ace = spn.Ace(store=store, download="never")
+    field = ace.mag.magnetic_field
+
+    plan = field.plan(spn.period("2008-02-01", "2008-02-03"))
+    late = field.load(spn.period("2008-02-01T12:00", "2008-02-01T13:00"))
+    early = field.load(spn.period("1997-09-01T12:00", "1997-09-02T01:00"))
+
+    assert isinstance(plan, spn.LoadPlan) and plan.dataset_id == "ace.mag.magnetic_field"
+    assert [item.status for item in plan.files] == ["local", "remote"]
+    assert plan.files[0].provider_path.endswith("ac_h0_mfi_20080201_v10.cdf")
+    assert plan.remote_directories == (
+        "https://spdf.gsfc.nasa.gov/pub/data/ace/mag/level_2_cdaweb/mfi_h0/2008/",
+    )
+    assert [unit.reason for unit in late.missing] == ["no_records"]
+    assert late.files and late.to_xarray().sizes["time"] == 0
+    assert [unit.reason for unit in early.missing] == ["outside_coverage", "not_downloaded"]
+    assert field.plan(spn.day("1997-09-01")).files[0].status == "unavailable"
+    schema = field.schema()
+    assert (schema.time_reference, schema.integration_seconds, schema.quality) == (
+        "interval_start",
+        16.0,
+        "data_quality",
+    )
+    assert ace.swepam.velocity.schema().integration_seconds == 64.0
+    assert set(ace.endpoints()) == {
+        "mag.magnetic_field",
+        "mag.magnetic_field_magnitude",
+        "swepam.proton_density",
+        "swepam.velocity",
+        "swepam.proton_speed",
+        "swepam.spacecraft_position",
+        "swepam.radial_proton_temperature",
+    }
+    assert ace.guide(language="en").url == "https://nkzono99.github.io/sopran/en/data/ace/"
 
 
 @pytest.mark.network

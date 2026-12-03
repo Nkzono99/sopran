@@ -14,12 +14,14 @@ import xarray as xr
 
 import sopran as spn
 from sopran import Store
-from sopran.missions.kaguya import files as kaguya_files
+from sopran.core import archive as kaguya_files
+from sopran.core.errors import DatasetNotFoundError
 from sopran.missions.kaguya import geometry as geometry_module
-from sopran.missions.kaguya import spice as kaguya_spice
 from sopran.missions.kaguya.geometry import (
     KaguyaMagneticConnectionData,
+    connection_variant_id,
     lmag_magnetic_connection,
+    orbit_variant_id,
 )
 
 
@@ -126,12 +128,13 @@ def test_kaguya_orbit_sza_downloads_default_spice_kernels_when_missing(
     _write_lmag_file(store)
     kg = spn.Kaguya(store=store, download="missing")
     time = spn.day("2008-01-01")
-    downloads: list[tuple[str, str, bool]] = []
-
-    def fake_download_file(url: str, target, *, overwrite: bool = False) -> None:
-        downloads.append((url, target.relative_to(store.root).as_posix(), overwrite))
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(b"kernel")
+    downloads = []
+    def fetch(url, **kwargs):
+        from io import BytesIO
+        downloads.append(url)
+        response = BytesIO(b"kernel")
+        response.headers = {}
+        return response
 
     def fake_spice_sun_vectors_moon_me(times, *, context, backend, spice_kernels):
         assert context is None
@@ -147,8 +150,7 @@ def test_kaguya_orbit_sza_downloads_default_spice_kernels_when_missing(
         assert all(Path(path).exists() for path in spice_kernels)
         return np.broadcast_to(np.array([1.0, 0.0, 0.0]), (len(times), 3)).copy()
 
-    monkeypatch.setattr(kaguya_spice, "_download_file", fake_download_file)
-    _serve_missing_optional_lmag(monkeypatch)
+    monkeypatch.setattr("sopran.core.archive.urlopen", fetch)
     monkeypatch.setattr(
         geometry_module,
         "spice_sun_vectors_moon_me",
@@ -158,7 +160,7 @@ def test_kaguya_orbit_sza_downloads_default_spice_kernels_when_missing(
     sza = kg.orbit.sza.load(time, cache="never")
 
     assert sza.to_xarray().attrs["sun_source"] == "spice"
-    assert [Path(path).name for _url, path, _overwrite in downloads] == [
+    assert [Path(path).name for path in downloads] == [
         "naif0012.tls",
         "moon_080317.tf",
         "moon_assoc_me.tf",
@@ -166,7 +168,6 @@ def test_kaguya_orbit_sza_downloads_default_spice_kernels_when_missing(
         "moon_pa_de421_1900-2050.bpc",
         "de421.bsp",
     ]
-    assert all(overwrite is False for _url, _path, overwrite in downloads)
     raw_files = store.raw_files(mission="spice", provider="naif-generic-kernels")
     assert raw_files.height == len(downloads)
 
@@ -250,7 +251,6 @@ def test_kaguya_view_orbit_sza_passes_context_spice_kernels(
     _write_lmag_file(project.store)
     kernel = tmp_path / "moon.tm"
     view = project.view(time=spn.day("2008-01-01"), spice_kernels=(kernel,))
-    _serve_missing_optional_lmag(monkeypatch)
 
     def fake_spice_sun_vectors_moon_me(times, *, context, backend, spice_kernels):
         assert context is view.context
@@ -366,7 +366,7 @@ def test_kaguya_lmag_magnetic_connection_uses_straight_field_line(tmp_path) -> N
 def test_kaguya_magnetic_connection_load_passes_missing_error(tmp_path) -> None:
     kg = spn.Kaguya(store=Store(tmp_path / "store"), download="never")
 
-    with pytest.raises(FileNotFoundError, match="No local KAGUYA LMAG raw files found"):
+    with pytest.raises(DatasetNotFoundError, match="download='never'"):
         kg.lmag.magnetic_connection.load(
             spn.day("2008-01-01"),
             cache="never",
@@ -402,9 +402,9 @@ def test_kaguya_geometry_does_not_cache_partial_lmag_coverage(tmp_path) -> None:
     kg = spn.Kaguya(store=store, download="never")
     time = spn.period("2008-01-01", "2008-01-03")
 
-    with pytest.warns(UserWarning, match="Missing local KAGUYA LMAG raw files"):
+    with pytest.warns(UserWarning, match="download='never'"):
         altitude = kg.orbit.altitude.load(time, cache="use", missing="warn")
-    with pytest.warns(UserWarning, match="Missing local KAGUYA LMAG raw files"):
+    with pytest.warns(UserWarning, match="download='never'"):
         connection = kg.lmag.magnetic_connection.load(time, cache="use", missing="warn")
 
     assert altitude.to_xarray().sizes["time"] == 3
@@ -417,7 +417,7 @@ def test_kaguya_geometry_does_not_cache_partial_lmag_coverage(tmp_path) -> None:
 def test_kaguya_orbit_geometry_load_passes_missing_error(tmp_path) -> None:
     kg = spn.Kaguya(store=Store(tmp_path / "store"), download="never")
 
-    with pytest.raises(FileNotFoundError, match="No local KAGUYA LMAG raw files found"):
+    with pytest.raises(DatasetNotFoundError, match="download='never'"):
         kg.orbit.altitude.load(
             spn.day("2008-01-01"),
             cache="never",
@@ -590,12 +590,27 @@ def test_kaguya_lmag_magnetic_connection_uses_store_cache(tmp_path) -> None:
     cached = kg.lmag.magnetic_connection.load(time, radius_km=1737.4, cache="use")
 
     assert first.to_polars().to_dicts() == cached.to_polars().to_dicts()
+    assert first.files == (lmag_file,)
+    assert cached.files == first.files
     record = store.dataset(
         "kaguya.lmag.magnetic_connection",
         layer="features",
-        variant_id="sphere_r1737_4_moon_me_both_v1",
+        variant_id=store.datasets(layer="features").row(0, named=True)["variant_id"],
     )
     assert record.manifest()["variant"]["field_model"] == "straight_local_field_line"
+    assert record.manifest()["variant"]["lmag_version"] == "1.0"
+
+
+def test_kaguya_geometry_cache_variants_follow_lmag_version() -> None:
+    assert orbit_variant_id("position") == "lmag_moon_me_v1_lmag1_0"
+    assert orbit_variant_id("position", lmag_version="1.0") == orbit_variant_id("position")
+    assert orbit_variant_id("position", lmag_version="2.0") != orbit_variant_id("position")
+    assert orbit_variant_id("altitude", radius_km=1737.4) != orbit_variant_id(
+        "altitude", radius_km=1738.0
+    )
+    assert connection_variant_id(radius_km=1737.4, direction="both") != connection_variant_id(
+        radius_km=1737.4, direction="both", lmag_version="2.0"
+    )
 
 
 def test_kaguya_orbit_vector_products_use_store_cache(tmp_path) -> None:
@@ -618,6 +633,10 @@ def test_kaguya_orbit_vector_products_use_store_cache(tmp_path) -> None:
         cached_position.to_xarray().values,
         first_position.to_xarray().values,
     )
+    # A cache hit lists the same LMAG source files as the computation.
+    assert first_position.files == (lmag_file,)
+    assert cached_position.files == first_position.files
+    assert cached_subpoint.files == first_subpoint.files
     assert cached_position.to_xarray().coords["component"].values.tolist() == [
         "x",
         "y",
@@ -675,7 +694,7 @@ def _serve_missing_optional_lmag(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _write_lmag_file(store: Store):
     path = (
-        store.raw_path("kaguya", "pds3")
+        store.raw_path("kaguya", "darts-pds3")
         / "sln-l-lmag-3-mag-ts-v1.0"
         / "nominal"
         / "20080101"

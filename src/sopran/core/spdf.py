@@ -2,26 +2,44 @@
 
 from __future__ import annotations
 
-import re
-import warnings
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 import numpy as np
 
-from sopran.core.archive import (
-    ArchiveFiles,
-    list_archive_files,
-    newest_local_version,
-    newest_version,
-)
+from sopran.core.archive import ArchiveFiles, versioned_name_pattern
+from sopran.core.availability import MissingUnit
 from sopran.core.config import DownloadMode
-from sopran.core.errors import DatasetNotFoundError
-from sopran.core.time import TimeRange
+from sopran.core.plan import PlannedFile
+from sopran.core.time import TimeRange, day
 
 if TYPE_CHECKING:
     import xarray as xr
+
+
+def daily_cdf_relative(directory: str, dataset: str, label: str) -> tuple[str, str, str]:
+    """Year folder, file stem and display pattern of one day's versioned CDF."""
+
+    folder = f"{directory}/{label[:4]}"
+    stem = f"{dataset}_{label.replace('-', '')}"
+    return folder, stem, f"{stem}_v*.cdf"
+
+
+def daily_cdf_plan(
+    files: ArchiveFiles, directory: str, dataset: str, time: TimeRange
+) -> tuple[PlannedFile, ...]:
+    """Plan entries of the daily CDFs touching ``time`` (local checks only)."""
+
+    planned = []
+    for label in time.days():
+        folder, stem, display = daily_cdf_relative(directory, dataset, label)
+        planned.append(
+            files.planned_versioned(
+                folder, versioned_name_pattern(stem, ".cdf"), display, time=day(label)
+            )
+        )
+    return tuple(planned)
 
 
 def daily_cdf_paths(
@@ -30,42 +48,66 @@ def daily_cdf_paths(
     dataset: str,
     time: TimeRange,
     download: DownloadMode,
-    missing: Literal["empty", "warn", "error"],
-) -> list[Path]:
-    if missing not in {"empty", "warn", "error"}:
-        raise ValueError("missing must be 'empty', 'warn', or 'error'")
+) -> tuple[list[Path], tuple[MissingUnit, ...]]:
+    """Newest daily CDF per day of ``time`` and the days without one, with reasons."""
+
     paths: list[Path] = []
+    missing: list[MissingUnit] = []
     listings: dict[str, tuple[str, ...]] = {}
-    absent: list[str] = []
-    for day in time.days():
-        folder = f"{directory}/{day[:4]}"
-        stem = f"{dataset}_{day.replace('-', '')}"
-        pattern = re.compile(rf"{re.escape(stem)}_v(\d+)\.cdf")
-        name = None
-        if download != "always":
-            name = newest_local_version(files.locations(folder), pattern)
-        if name is None and download != "never":
-            if folder not in listings:
-                listings[folder] = list_archive_files(f"{files.base_url}{folder}/")
-            name = newest_version(listings[folder], pattern)
-        path = None if name is None else files.fetch(f"{folder}/{name}", download=download)
-        if path is None:
-            absent.append(day)
+    for label in time.days():
+        folder, stem, display = daily_cdf_relative(directory, dataset, label)
+        result = files.resolve_versioned(
+            folder,
+            versioned_name_pattern(stem, ".cdf"),
+            download=download,
+            listings=listings,
+            display=display,
+        )
+        if result.path is not None:
+            paths.append(result.path)
         else:
-            paths.append(path)
-    if absent and missing != "empty":
-        message = f"{dataset.upper()} has no file for {len(absent)} days: {', '.join(absent[:5])}"
-        if missing == "error":
-            raise DatasetNotFoundError(message)
-        warnings.warn(message, UserWarning, stacklevel=3)
-    return paths
+            unit = result.missing_unit(day(label))
+            if unit is not None:
+                missing.append(unit)
+    return paths, tuple(missing)
 
 
 def select_cdf_interval(arrays: Sequence[xr.DataArray], time: TimeRange) -> xr.DataArray:
+    """Concatenate daily arrays, keep ``[start, stop)`` and drop repeated records.
+
+    Adjacent daily files can both hold a record at their shared boundary. Of
+    records with the same time, the first one whose values are all finite is kept
+    (the first one when none is).
+    """
+
     import xarray as xr
 
     data = xr.concat(arrays, dim="time").sortby("time")
     start = np.datetime64(time.start.replace(tzinfo=None), "ns")
     stop = np.datetime64(time.stop.replace(tzinfo=None), "ns")
     times = data.time.values
-    return data.isel(time=np.flatnonzero((times >= start) & (times < stop)))
+    inside = np.flatnonzero((times >= start) & (times < stop))
+    if inside.size < 2:
+        return data.isel(time=inside)
+    values = np.asarray(data.values[inside], dtype=float).reshape(inside.size, -1)
+    finite = np.all(np.isfinite(values), axis=1)
+    order = np.lexsort((~finite, times[inside]))  # by time, finite records first
+    ranked = inside[order]
+    first = np.ones(ranked.size, dtype=bool)
+    first[1:] = times[ranked[1:]] != times[ranked[:-1]]
+    return data.isel(time=np.sort(ranked[first]))
+
+
+def day_ranges(time: TimeRange) -> tuple[TimeRange, ...]:
+    """UTC day ranges touched by ``time``."""
+
+    return tuple(day(label) for label in time.days())
+
+
+__all__ = [
+    "daily_cdf_paths",
+    "daily_cdf_plan",
+    "daily_cdf_relative",
+    "day_ranges",
+    "select_cdf_interval",
+]

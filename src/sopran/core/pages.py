@@ -8,6 +8,40 @@ _LANGUAGE_LABELS = {
     "en": "English",
 }
 
+
+class ProductDocumentation:
+    """Discovery pages for a product with a published guide and a short usage example."""
+
+    title: str
+    description: str
+    docs_path: str
+    example_code: str
+
+    def info(self) -> InfoPage:
+        return InfoPage(self.title, (self.description,))
+
+    def guide(self, *, language: str = "ja") -> GuidePage:
+        urls = public_doc_urls(self.docs_path)
+        if language not in urls:
+            raise ValueError(f"Unsupported guide language: {language}")
+        pages = {lang: f"[{self.title}]({url})" for lang, url in urls.items()}
+        return GuidePage(
+            self.title,
+            pages[language],
+            self.title,
+            url=urls[language],
+            urls=urls,
+            translations=pages,
+            language=language,
+            available_languages=tuple(urls),
+        )
+
+    def example(self) -> GuidePage:
+        return GuidePage(
+            self.title, f"```python\nimport sopran as spn\n{self.example_code}\n```", self.title
+        )
+
+
 PUBLIC_DOCS_ROOT = "https://nkzono99.github.io/sopran/"
 
 
@@ -121,9 +155,7 @@ class GuidePage:
         selected_language = language or self.language
         url = self._url_for(selected_language)
         if url is None:
-            raise ValueError(
-                f"GuidePage has no public URL: {self._source_for(selected_language)}"
-            )
+            raise ValueError(f"GuidePage has no public URL: {self._source_for(selected_language)}")
         import webbrowser
 
         webbrowser.open(url)

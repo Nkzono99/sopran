@@ -40,7 +40,14 @@ esa1.pace                                   # decoded headers and records
 ```
 
 To decode source files directly, use `sopran.missions.kaguya.read_pace_pbf(files)`.
-Decoding runs in the Rust extension and falls back to the Python reference implementation when the extension is missing (`backend="auto"`).
+`backend` selects the decoder. The default `"auto"` uses the bundled Rust extension `sopran._native` when it is installed and the Python reference implementation otherwise.
+`"rust"` raises `BackendError` without the extension, and `"python"` uses only the reference implementation.
+An installed but outdated build without `read_pace_pbf` raises `BackendError` even with `"auto"` instead of switching to Python.
+Without the argument, the `pace` key of the `backends` setting applies (`spn.config.use(backends={"pace": "python"})`,
+or `pace = "python"` under `[backends]` in `sopran.toml`). As for other backends, the order is argument > session >
+Project `[backends]` > user `[backends]` > `"auto"`. File settings apply through `spn.kaguya` and views;
+`spn.Kaguya()` created directly and `read_pace_pbf` look up to the session setting.
+The decoder that actually ran is kept in `esa1.pace.backend` (`"rust"` or `"python"`).
 
 ## Energy flux calibration
 
@@ -104,7 +111,12 @@ A fixed vector in the viewing frame, such as `magnetic_field=[1.0, 0.0, 0.0]`, w
 | `pitch_bins` | `"native"` (16 bins for 4×16-direction records, 32 for 16×64; the larger on mixed days), a bin count, or bin edges |
 | `min_look_bins` | Minimum number of viewing directions per pitch-angle bin |
 | `count_correction` | `"none"` (default), `"event"`, `"trash"`, `"event_trash"`; corresponds to SPEDAS `/cntcorr` |
-| `cache` | With `"use"`, results with the same arguments are saved in the `features` layer and reused |
+| `cache` | With `"use"`, results with the same settings are saved in the `features` layer and reused |
+
+The cache variant is built from the arguments above, the magnetic field, the content of the calibration tables (FOV and INFO),
+the detector efficiency, and the PBF version. Retrieving the calibration tables again or passing another `calibration` computes a separate result.
+The content of the PBF source files is not part of the variant, so use `cache="refresh"` after retrieving files of the same version again.
+`attrs["backend"]` of the result records the backend of the pitch-angle binning, and `attrs["pace_backend"]` the decoder.
 
 `count_correction="trash"` redistributes discarded counts (trash counters) over azimuth, and `"event"` scales adjacent energy pairs
 to the event counter. The correction is kept as a separate multiplier, so raw counts remain integers.

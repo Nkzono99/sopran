@@ -27,7 +27,14 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from sopran.core.store import SHARD_SIDECAR_SUFFIX, SYNC_EXCLUDES, DatasetRecord, Store
+from sopran.core.store import (
+    BACKUP_MARKER,
+    SHARD_SIDECAR_SUFFIX,
+    SYNC_EXCLUDES,
+    TEMP_MARKER,
+    DatasetRecord,
+    Store,
+)
 
 _METADATA_LAST = ("schema.json", "catalog.parquet", "dataset.json")
 
@@ -67,15 +74,26 @@ def dataset_files(record: DatasetRecord) -> list[Path]:
     return head + tail
 
 
+def _machine_local(path: Path, root: Path) -> bool:
+    """Temporary or backup files (and anything below such a directory)."""
+    return any(
+        TEMP_MARKER in part or BACKUP_MARKER in part for part in path.relative_to(root).parts
+    )
+
+
 def raw_files(store: Store, prefixes: Sequence[str]) -> list[Path]:
+    """Raw files below ``raw/<prefix>``, without temporary and backup files."""
     root = Path(str(store.root))
     files: list[Path] = []
     for prefix in prefixes:
         base = root / "raw" / prefix
         if base.is_file():
-            files.append(base)
+            candidates = [base]
         elif base.exists():
-            files.extend(sorted(p for p in base.rglob("*") if p.is_file()))
+            candidates = sorted(p for p in base.rglob("*") if p.is_file())
+        else:
+            continue
+        files.extend(path for path in candidates if not _machine_local(path, root))
     return files
 
 

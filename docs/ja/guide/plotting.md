@@ -114,6 +114,7 @@ stack.quicklook("ima_lmag", root="reports", configure=configure)
 ## 図を保存する
 
 `quicklook(name, root=...)`は、図と作成条件をまとめて保存します。`SopranArray`と`PlotStack`の両方にあります。
+保存し終えると図を閉じるので、多数の図を続けて保存してもメモリーに図がたまりません。画面に表示したい図は`plot()`で描きます。
 
 | `formats` | 保存されるもの |
 |---|---|

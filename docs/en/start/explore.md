@@ -18,6 +18,11 @@ kg.esa1.energy_flux      # physical quantity (endpoint)
 ```
 
 These docs call the leaf object that represents a variable an **endpoint**.
+`endpoints()` lists the endpoints of a data source. The keys are attribute paths and also work as `spn.load()` IDs.
+
+```python
+list(spn.kaguya.endpoints())     # ['esa1.counts', 'esa1.energy_flux', ..., 'lmag.magnetic_field', ...]
+```
 
 ## Check before loading
 
@@ -33,6 +38,22 @@ ep.plan(time)   # source files needed for loading
 ep.guide()      # detailed instrument description (Markdown); English with guide(language="en")
 ep.example()    # short example you can run
 ```
+
+`plan()` returns the files a load reads together with whether each is already local (`LoadPlan`). It never contacts the provider.
+
+```python
+plan = ep.plan(time)
+plan.status_counts()    # {'local': 1, 'remote': 1}
+plan.files              # PlannedFile: provider path, URL, Store location, status
+```
+
+| Status | Meaning |
+|---|---|
+| `local` | In the local Store |
+| `shared` | Only in the shared raw directory (`shared_raw_root`); copied locally on load |
+| `remote` | Retrieved from the provider (with `download="never"` it is not retrieved and appears as a missing-data reason) |
+| `unavailable` | No file, for example outside the observation period |
+| `manual` | Requires manual acquisition |
 
 `info()` prints:
 
@@ -95,7 +116,7 @@ Scripts and batch jobs can pass the attribute path as a string.
 counts = spn.load("kaguya.esa1.counts", time)   # same as spn.kaguya.esa1.counts.load(time)
 ```
 
-The ID starts with a registered data source: `kaguya`, `artemis`, `omni`, or `moon`.
+The ID starts with a registered data source (`kaguya`, `artemis`, `omni`, `moon`, and others) followed by an `endpoints()` key.
 
 ## Next
 

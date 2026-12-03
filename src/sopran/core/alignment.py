@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import math
+from bisect import bisect_left
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -657,7 +659,7 @@ def _collect_features(
                 )
             else:
                 raise ValueError(f"method must be {_ALIGN_METHODS_TEXT}")
-        if join == "inner" and any(row[column] is None for column in columns):
+        if join == "inner" and any(_is_missing(row[column]) for column in columns):
             continue
         if fill is not None:
             row.update(
@@ -842,10 +844,21 @@ def _quality_mask_allows(
 
 
 def _sample_values(times: Any, values: Any) -> tuple[tuple[datetime, float], ...]:
-    return tuple(
+    """Samples sorted by time (stable), keeping NaN values as measured-but-missing."""
+
+    samples = [
         (_parse_datetime(str(time_value)), float(value))
         for time_value, value in zip(times, values, strict=True)
-    )
+    ]
+    return tuple(sorted(samples, key=_sample_time))
+
+
+def _sample_time(item: tuple[datetime, float]) -> datetime:
+    return item[0]
+
+
+def _is_missing(value: Any) -> bool:
+    return value is None or (isinstance(value, float) and math.isnan(value))
 
 
 def _nearest_value(
@@ -853,12 +866,55 @@ def _nearest_value(
     target: datetime,
     tolerance: timedelta | None,
 ) -> float | None:
+    """Nearest finite sample within ``tolerance``.
+
+    Returns NaN when only NaN samples lie within ``tolerance`` (measured but missing)
+    and None when no sample does (no data).
+    """
+
     if not samples:
         return None
-    nearest_time, nearest = min(samples, key=lambda item: abs(item[0] - target))
+    index = bisect_left(samples, target, key=_sample_time)
+    candidates = [
+        item
+        for item in (
+            _nearest_finite(samples, index - 1, -1, target, tolerance),
+            _nearest_finite(samples, index, 1, target, tolerance),
+        )
+        if item is not None
+    ]
+    if candidates:
+        return min(candidates, key=lambda item: abs(item[0] - target))[1]
+    nearest_time = min(
+        (item[0] for item in samples[max(index - 1, 0) : index + 1]),
+        key=lambda value: abs(value - target),
+    )
     if tolerance is not None and abs(nearest_time - target) > tolerance:
         return None
-    return nearest
+    return math.nan
+
+
+def _nearest_finite(
+    samples: tuple[tuple[datetime, float], ...],
+    start: int,
+    step: int,
+    target: datetime,
+    tolerance: timedelta | None,
+) -> tuple[datetime, float] | None:
+    index = start
+    while 0 <= index < len(samples):
+        timestamp, value = samples[index]
+        if tolerance is not None and abs(timestamp - target) > tolerance:
+            return None
+        if math.isfinite(value):
+            if step < 0:
+                # Equal timestamps keep input order: take the first of the run.
+                index = bisect_left(samples, timestamp, key=_sample_time)
+                while not math.isfinite(samples[index][1]):
+                    index += 1
+            return samples[index]
+        index += step
+    return None
 
 
 def _bin_value(
@@ -868,9 +924,19 @@ def _bin_value(
     stop: datetime,
     method: Literal["center", "mean", "max", "median", "first", "last"],
 ) -> float | None:
-    items = [(timestamp, value) for timestamp, value in samples if start <= timestamp < stop]
-    if not items:
+    """Aggregate the finite samples in ``[start, stop)``.
+
+    Returns NaN when the bin has only NaN samples (measured but missing) and None when
+    it has no sample (no data).
+    """
+
+    lower = bisect_left(samples, start, key=_sample_time)
+    upper = bisect_left(samples, stop, key=_sample_time)
+    if lower >= upper:
         return None
+    items = [item for item in samples[lower:upper] if math.isfinite(item[1])]
+    if not items:
+        return math.nan
     values = [value for _, value in items]
     if method == "center":
         return min(items, key=lambda item: abs(item[0] - center))[1]

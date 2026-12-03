@@ -12,7 +12,7 @@ store = spn.Store("/path/to/sopran_data")
 
 | 層 | 置くもの | 作るもの |
 |---|---|---|
-| `raw` | 配布元から取得した元ファイル。名前とディレクトリ構成は配布元のまま | ダウンロード |
+| `raw` | 配布元から取得した元ファイル。`raw/<mission>/<provider>/`の下に、名前とディレクトリ構成を配布元のまま置く | ダウンロード |
 | `normalized` | 機器の標準的な物理量（カウント、エネルギーフラックス、磁場など）をParquetにしたもの | Pipeline、`write_parquet` |
 | `features` | SOPRANが計算した派生量（軌道幾何、ピッチ角スペクトル、データの有無の集計など） | キャッシュ、`write_parquet` |
 | `models` | 校正やモデル当てはめの結果 | 試作API、`write_parquet` |
@@ -66,7 +66,7 @@ frame = lazy.filter(...).collect()
 | 完了したシャードを読む | `record.scan()` |
 | シャードの状態を見る | `record.shards(status="failed")`、`record.failed_shards()` |
 | シャードのチェックサムを確かめる | `record.verify_checksums()`、`record.verify_shards()` |
-| 入力の元ファイルまで含めて確かめる | `store.verify_dataset(dataset_id, layer=...)` |
+| Store内の入力の元ファイルまで含めて確かめる | `store.verify_dataset(dataset_id, layer=...)` |
 | カタログを付属JSONから作り直す | `record.rebuild_catalog()`、`store.rebuild()` |
 
 ## 研究テーマのデータベース

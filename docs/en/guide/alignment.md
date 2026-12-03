@@ -72,11 +72,14 @@ features = (
 | `mean`, `median`, `max` | Aggregate inside the bin |
 | `first`, `last` | First or last sample inside the bin |
 
+No `method` uses NaN samples as values. When the samples in reach (within `tolerance` for `nearest`, inside the bin otherwise)
+are all NaN, the value is NaN (observed but missing); when there is no sample at all, it is `None` (no data), so the two stay distinct.
+
 | `collect` argument | Effect |
 |---|---|
-| `join="outer"` (default) | Keep every bin; missing values stay missing |
-| `join="inner"` | Keep only bins where every variable has a value |
-| `fill=value` | Fill values left missing by `outer` |
+| `join="outer"` (default) | Keep every bin; bins without a value hold `None` or NaN |
+| `join="inner"` | Keep only bins where every variable has a value (neither `None` nor NaN) |
+| `fill=value` | Fill the `None` values left by `outer` (NaN stays) |
 | `quality_mask=array` | Drop bins where the quality flag is 0, False, or missing; applied before `join` and `fill` |
 
 When every variable uses the same `method`, write `spn.align(sza, density, grid=bins, method="nearest", tolerance="5s")`.

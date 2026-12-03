@@ -156,9 +156,13 @@ SOPRANは各元ファイルを手元のStore、共有先、配布元の順で探
 | Projectのルート（短い入口・`spn.view`・`spn.Store()`） | セッションの`project=` > 親方向で最初に見つかった`sopran.toml` > ユーザー設定の`[project].root` > カレントディレクトリ |
 | 成果物の保存先 | 引数 > セッション > `SOPRAN_ARTIFACT_ROOT` > Projectの`[project]` > ユーザー設定の`[project]` > Projectのルート |
 | ダウンロード | 引数（`load`・ミッション・`View`） > セッション > `SOPRAN_OFFLINE` > `SOPRAN_DOWNLOAD_MODE` > Caseの値 > Projectの`[defaults]` > ユーザー設定の`[defaults]` > `missing` |
-| `frame`・`cache` | 引数 > セッション > Projectの`[defaults]` > ユーザー設定の`[defaults]` |
-| バックエンド | 引数 > セッション > Projectの`[backends]` > ユーザー設定の`[backends]` > 自動選択 |
+| `frame`・`time_scale`・`quality` | 引数 > Caseの値 > セッション > Projectの`[defaults]` > ユーザー設定の`[defaults]` |
+| `cache` | 引数 > セッション > Caseの値 > Projectの`[defaults]` > ユーザー設定の`[defaults]` |
+| バックエンド | 引数 > セッション > Caseの値 > Projectの`[backends]` > ユーザー設定の`[backends]` > 自動選択 |
 | Caseの領域 | `[cases.<name>.region]` > `[defaults.region]` |
+
+解析条件（`frame`・`time_scale`・`quality`・領域）はCaseの定義の一部なので、Caseの値がセッションより優先します。
+実行方針（ダウンロード・`cache`・バックエンド）は計算機と実行時の都合なので、セッションと環境変数がCaseの値より優先します。
 
 Storeのルートとダウンロード方針は、`spn.kaguya`のような短い入口、`spn.Kaguya()`のような明示的なオブジェクト、
 `spn.Store()`、`View`・`Case`のどこから使っても同じ順で決まります。

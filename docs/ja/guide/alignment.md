@@ -73,11 +73,14 @@ features = (
 | `mean`、`median`、`max` | ビン内の集約 |
 | `first`、`last` | ビン内の最初・最後のサンプル |
 
+どの`method`もNaNのサンプルを値として使いません。対象のサンプル（`nearest`では`tolerance`内、ほかはビン内）が
+NaNだけのときはNaN（観測はあるが値が欠損）、サンプルが一つも無いときは`None`（データなし）になり、両者を区別できます。
+
 | `collect`の引数 | 効果 |
 |---|---|
-| `join="outer"`（既定） | 全ビンを残し、値の無い所は欠損 |
-| `join="inner"` | 全変数がそろったビンだけ残す |
-| `fill=値` | `outer`で残った欠損を埋める |
+| `join="outer"`（既定） | 全ビンを残し、値の無い所は`None`かNaN |
+| `join="inner"` | 全変数に値（`None`でもNaNでもない）がそろったビンだけ残す |
+| `fill=値` | `outer`で残った`None`を埋める（NaNは残す） |
 | `quality_mask=配列` | 品質フラグが0・False・欠損のビンを落とす。`join`と`fill`より先に適用する |
 
 すべての変数に同じ`method`を使う場合は、`spn.align(sza, density, grid=bins, method="nearest", tolerance="5s")`と書けます。

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import importlib
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -11,7 +11,7 @@ from typing import Any, Literal, cast
 import numpy as np
 
 from sopran.core.data import SopranArray
-from sopran.core.errors import FrameTransformError
+from sopran.core.errors import BackendError, FrameTransformError
 from sopran.core.schema import VariableSchema
 from sopran.core.time import TimeRange
 from sopran.frames import FrameContext, normalize_frame
@@ -21,9 +21,18 @@ from sopran.missions.kaguya.esa_quality import (
     esa_pitch_rejection_reason,
 )
 from sopran.missions.kaguya.magnetic_geometry import GEOMETRY_POLICY, interpolate_vectors
-from sopran.missions.kaguya.pace import PaceCalibration, PaceData, PaceRecord
+from sopran.missions.kaguya.pace import (
+    PACE_DEFAULT_EFFICIENCY,
+    PaceCalibration,
+    PaceData,
+    PaceRecord,
+)
 
+# Optional packages of these readers come with the kaguya extra.
+_KAGUYA_EXTRA_HINT = 'Install it with: pip install "sopran[kaguya]"'
 PitchBins = Literal["native"] | int | Any
+PitchBackend = Literal["rust", "python"]
+NATIVE_MODULE_NAME = "sopran._native"
 CountCorrection = Literal["none", "event", "trash", "event_trash"]
 # Historical name retained for old analysis scripts; these are NOT ESA exclusions.
 PACE_CALIBRATION_DATA_MODES = PACE_ION_CHECK_MODES
@@ -75,7 +84,7 @@ def build_pitch_angle_spectrum(
     records = _selected_records(pace, time)
     records = _sample_records(records, cadence_seconds=options.cadence_seconds)
     if not records:
-        return _empty_pitch_spectrum(time, files, options)
+        return _empty_pitch_spectrum(time, files, options, pace_backend=pace.backend)
     if not _has_angle_calibration(calibration, pace.sensor):
         raise ValueError(
             "pitch_angle_spectrum requires PACE angle calibration. "
@@ -97,103 +106,67 @@ def build_pitch_angle_spectrum(
         magnetic_frame=options.magnetic_frame,
         frame_context=frame_context,
     )
+    usable_field = np.all(np.isfinite(magnetic), axis=1) & (np.linalg.norm(magnetic, axis=1) != 0)
+    geometry_rejected = times_unix[~usable_field].tolist()
+    eligible = np.flatnonzero(usable_field)
+    native = _native_module()
+    if native is None:
+        rows = _reference_pitch_rows(
+            records, magnetic, eligible, pace.sensor, calibration, edges, options
+        )
+    else:
+        rows = _native_pitch_rows(
+            native, records, magnetic, eligible, pace.sensor, calibration, edges, options
+        )
 
-    rows = []
-    energy_rows = []
-    exposure_rows = []
-    detector_sample_rows = []
-    integration_time_rows = []
-    data_mode_rows = []
-    data_type_rows = []
-    record_metadata: dict[str, list[float]] = {key: [] for key in (
-        "pace_submode", "pace_svs_tbl", "pace_data_quality", "record_duration_seconds"
-    )}
-    exposure_modes = []
-    used_times = []
-    geometry_rejected = times_unix[
-        ~np.all(np.isfinite(magnetic), axis=1) | (np.linalg.norm(magnetic, axis=1) == 0)
-    ].tolist()
-    for row_index, (record, header) in enumerate(records):
-        magnetic_row = magnetic[row_index]
-        if not np.all(np.isfinite(magnetic_row)) or np.linalg.norm(magnetic_row) == 0.0:
-            continue
-        try:
-            angular = _record_angular_data(
-                record,
-                header,
-                pace.sensor,
-                calibration,
-                value=options.value,
-                count_correction=options.count_correction,
-            )
-        except _CountCorrectionTelemetryError:
-            raise
-        except ValueError:
-            continue
-        pitch = pitch_angles_deg(angular.theta, angular.phi, magnetic_row)
-        spectrum = _bin_energy_pitch(
-            values=angular.values,
-            pitch_deg=pitch,
-            detector_bins=angular.detector_bins,
-            weights=angular.weights,
-            edges=edges,
-            value=options.value,
-            min_look_bins=options.min_look_bins,
-        )
-        exposure = _bin_energy_pitch_exposure(
-            values=angular.values,
-            exposure=angular.exposure,
-            pitch_deg=pitch,
-            detector_bins=angular.detector_bins,
-            edges=edges,
-            min_look_bins=options.min_look_bins,
-        )
-        detector_samples = _bin_energy_pitch_detector_samples(
-            values=angular.values,
-            exposure=angular.exposure,
-            pitch_deg=pitch,
-            detector_bins=angular.detector_bins,
-            edges=edges,
-            min_look_bins=options.min_look_bins,
-        )
-        rows.append(spectrum)
-        energy_rows.append(_energy_row(angular.energy))
-        exposure_rows.append(exposure)
-        detector_sample_rows.append(detector_samples)
-        integration_time_rows.append(angular.integration_time_seconds)
-        data_mode_rows.append(int(header["mode"]) if "mode" in header else -1)
-        data_type_rows.append(int(header.get("type", record.type)))
-        for coord, field in (("pace_submode", "mode2"), ("pace_svs_tbl", "svs_tbl"),
-                             ("pace_data_quality", "data_quality")):
-            record_metadata[coord].append(int(header.get(field, -1)))
-        record_metadata["record_duration_seconds"].append(
-            float(header.get("time_resolution", 0)) / 1000.0
-        )
-        exposure_modes.append(angular.exposure_mode)
-        used_times.append(_datetime64_from_unix(float(header["time"])))
-
-    if not rows:
+    if rows.positions.size == 0:
         return _empty_pitch_spectrum(
-            time, files, options, edges=edges, geometry_rejected_times_unix=geometry_rejected
+            time,
+            files,
+            options,
+            edges=edges,
+            geometry_rejected_times_unix=geometry_rejected,
+            pace_backend=pace.backend,
         )
 
+    used = [records[int(position)] for position in rows.positions]
+    record_metadata = {
+        coord: np.asarray([int(header.get(field, -1)) for _record, header in used])
+        for coord, field in (
+            ("pace_submode", "mode2"),
+            ("pace_svs_tbl", "svs_tbl"),
+            ("pace_data_quality", "data_quality"),
+        )
+    }
+    record_metadata["record_duration_seconds"] = np.asarray(
+        [float(header.get("time_resolution", 0)) / 1000.0 for _record, header in used]
+    )
     return _pitch_spectrum_array(
-        values=np.stack(rows),
-        time_values=np.asarray(used_times, dtype="datetime64[ns]"),
-        energy_values=np.stack(energy_rows),
-        exposure_values=np.stack(exposure_rows),
-        detector_sample_values=np.stack(detector_sample_rows),
-        integration_time_values=np.asarray(integration_time_rows, dtype=float),
-        data_mode_values=np.asarray(data_mode_rows, dtype=np.int32),
-        data_type_values=np.asarray(data_type_rows, dtype=np.int32),
-        record_metadata_values={k: np.asarray(v) for k, v in record_metadata.items()},
-        exposure_mode=_combined_exposure_mode(exposure_modes),
+        values=rows.spectrum,
+        time_values=np.asarray(
+            [_datetime64_from_unix(float(header["time"])) for _record, header in used],
+            dtype="datetime64[ns]",
+        ),
+        energy_values=rows.energy,
+        exposure_values=rows.exposure,
+        detector_sample_values=rows.detector_samples,
+        integration_time_values=rows.integration_time_seconds,
+        data_mode_values=np.asarray(
+            [int(header["mode"]) if "mode" in header else -1 for _record, header in used],
+            dtype=np.int32,
+        ),
+        data_type_values=np.asarray(
+            [int(header.get("type", record.type)) for record, header in used], dtype=np.int32
+        ),
+        record_metadata_values=record_metadata,
+        exposure_mode=_combined_exposure_mode(list(rows.exposure_modes)),
         pitch_centers=centers,
         pitch_edges=edges,
         time=time,
         files=files,
         options=options,
         geometry_rejected_times_unix=geometry_rejected,
+        pace_backend=pace.backend,
     )
 
 
@@ -230,6 +203,7 @@ def build_combined_pitch_angle_spectrum(
         raise ValueError("at least two PACE sensors are required")
     if len(set(sensor_ids)) != len(sensor_ids):
         raise ValueError("PACE sensors must be unique")
+    pace_backend = _combined_pace_backend(available)
 
     aligned = _aligned_sampled_paces(
         available,
@@ -252,7 +226,7 @@ def build_combined_pitch_angle_spectrum(
     ]
     arrays = [spectrum.to_xarray() for spectrum in spectra]
     if any(array.sizes.get("time", 0) == 0 for array in arrays):
-        return _empty_pitch_spectrum(time, files, options)
+        return _empty_pitch_spectrum(time, files, options, pace_backend=pace_backend)
     pitch = np.asarray(arrays[0].coords["pitch_angle"].values, dtype=float)
     for array in arrays[1:]:
         candidate = np.asarray(array.coords["pitch_angle"].values, dtype=float)
@@ -261,7 +235,7 @@ def build_combined_pitch_angle_spectrum(
 
     matches = _match_spectrum_times(arrays, max_time_offset_seconds)
     if not matches:
-        return _empty_pitch_spectrum(time, files, options)
+        return _empty_pitch_spectrum(time, files, options, pace_backend=pace_backend)
     rows: list[np.ndarray] = []
     energy_rows: list[np.ndarray] = []
     exposure_rows: list[np.ndarray] = []
@@ -287,7 +261,7 @@ def build_combined_pitch_angle_spectrum(
                 int(array.coords["pace_data_type"].values[index])
             )
     if not rows:
-        return _empty_pitch_spectrum(time, files, options)
+        return _empty_pitch_spectrum(time, files, options, pace_backend=pace_backend)
 
     sensor_names = tuple(pace.sensor_name for pace in available)
     pitch_edges = np.asarray(arrays[0].attrs["pitch_edges"], dtype=float)
@@ -315,6 +289,7 @@ def build_combined_pitch_angle_spectrum(
             for sensor, values in sensor_type_rows.items()
         },
         energy_alignment="log_energy_count_rebin_common_range",
+        pace_backend=pace_backend,
     )
 
 
@@ -452,10 +427,8 @@ def pitch_angles_deg(theta_deg: Any, phi_deg: Any, magnetic_field: Any) -> np.nd
     phi_array = np.asarray(phi_deg, dtype=float)
     native = _native_module()
     if native is not None and theta_array.ndim == 2 and phi_array.ndim == 2:
-        try:
-            return cast(np.ndarray, native.pitch_angles_deg(theta_array, phi_array, bvec))
-        except AttributeError:
-            pass
+        function = _native_function(native, "pitch_angles_deg")
+        return cast(np.ndarray, function(theta_array, phi_array, bvec))
     theta = np.deg2rad(theta_array)
     phi = np.deg2rad(phi_array)
     vx = np.cos(phi) * np.cos(theta)
@@ -463,6 +436,31 @@ def pitch_angles_deg(theta_deg: Any, phi_deg: Any, magnetic_field: Any) -> np.nd
     vz = np.sin(theta)
     dot = (vx * bvec[0] + vy * bvec[1] + vz * bvec[2]) / bnorm
     return cast(np.ndarray, np.rad2deg(np.arccos(np.clip(dot, -1.0, 1.0))))
+
+
+def _pitch_angles_batch(
+    theta_deg: np.ndarray,
+    phi_deg: np.ndarray,
+    magnetic_field: np.ndarray,
+) -> np.ndarray:
+    """Look pitch angles ``(records, energy, look)`` on one ``(energy, look)`` look grid.
+
+    ``magnetic_field`` is ``(records, 3)``; records whose field is non-finite
+    or zero get NaN.
+    """
+
+    theta = np.ascontiguousarray(theta_deg, dtype=float)
+    phi = np.ascontiguousarray(phi_deg, dtype=float)
+    magnetic = np.ascontiguousarray(np.asarray(magnetic_field, dtype=float).reshape(-1, 3))
+    native = _native_module()
+    if native is not None:
+        function = _native_function(native, "pitch_angles_deg_batch")
+        return cast(np.ndarray, function(theta, phi, magnetic))
+    out = np.full((magnetic.shape[0], *theta.shape), np.nan)
+    for row, field in enumerate(magnetic):
+        if np.all(np.isfinite(field)) and np.linalg.norm(field) != 0.0:
+            out[row] = pitch_angles_deg(theta, phi, field)
+    return out
 
 
 @dataclass(frozen=True)
@@ -480,6 +478,481 @@ class _AngularRecord:
 
 class _CountCorrectionTelemetryError(ValueError):
     """Requested PACE count-correction telemetry is absent or malformed."""
+
+
+@dataclass(frozen=True)
+class _LookGrid:
+    """Calibrated look grid shared by records of one angular shape and sweep table.
+
+    Look arrays are ``(32 energies, polar*azimuth looks)``. ``cell_source`` maps
+    each target cell of a raw ``(32, polar, azimuth)`` record to the raw cell
+    the INFO sequence numbers place there (``-1``: no source, NaN); ``None``
+    when the sequence keeps the raw order. ``coverage`` is 1 on cells with a
+    source and NaN elsewhere: the reordered unit count correction.
+    """
+
+    shape: tuple[int, int, int]
+    energy: np.ndarray
+    theta: np.ndarray
+    phi: np.ndarray
+    detector_bins: np.ndarray
+    weights: np.ndarray
+    gfactor: np.ndarray
+    energy_row: np.ndarray
+    cell_source: np.ndarray | None
+    coverage: np.ndarray
+    has_info: bool
+
+
+@dataclass(frozen=True)
+class _AngularBatch:
+    """Prepared looks of records that share one :class:`_LookGrid`.
+
+    ``positions`` index the caller's record list; ``values`` and ``exposure``
+    are ``(records, 32, looks)`` as :func:`_record_angular_data` builds them.
+    """
+
+    positions: np.ndarray
+    grid: _LookGrid
+    values: np.ndarray
+    exposure: np.ndarray
+    integration_time_seconds: np.ndarray
+    exposure_modes: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class _PitchRows:
+    """Energy x pitch rows of the records that produced one, in record order."""
+
+    positions: np.ndarray
+    spectrum: np.ndarray
+    exposure: np.ndarray
+    detector_samples: np.ndarray
+    energy: np.ndarray
+    integration_time_seconds: np.ndarray
+    exposure_modes: tuple[str, ...]
+
+
+# Records per prepared batch are capped by float64 cells per work array
+# (records x 32 x looks), about 32 MiB, so a day of 16x64 records stays
+# memory-bounded while each native call still bins ~128 records.
+_BATCH_CELLS = 1 << 22
+
+
+def _reference_pitch_rows(
+    records: Sequence[tuple[PaceRecord, dict[str, Any]]],
+    magnetic: np.ndarray,
+    eligible: np.ndarray,
+    sensor: int,
+    calibration: PaceCalibration | None,
+    edges: np.ndarray,
+    options: PitchAngleSpectrumOptions,
+) -> _PitchRows:
+    """Pure-Python reference: prepare, pitch-bin and sum one record at a time."""
+
+    positions: list[int] = []
+    spectra = []
+    exposures = []
+    samples = []
+    energies = []
+    integration_times = []
+    exposure_modes = []
+    for position in eligible:
+        record, header = records[int(position)]
+        try:
+            angular = _record_angular_data(
+                record,
+                header,
+                sensor,
+                calibration,
+                value=options.value,
+                count_correction=options.count_correction,
+            )
+        except _CountCorrectionTelemetryError:
+            raise
+        except ValueError:
+            continue
+        pitch = pitch_angles_deg(angular.theta, angular.phi, magnetic[int(position)])
+        spectra.append(
+            _bin_energy_pitch(
+                values=angular.values,
+                pitch_deg=pitch,
+                detector_bins=angular.detector_bins,
+                weights=angular.weights,
+                edges=edges,
+                value=options.value,
+                min_look_bins=options.min_look_bins,
+            )
+        )
+        exposures.append(
+            _bin_energy_pitch_exposure(
+                values=angular.values,
+                exposure=angular.exposure,
+                pitch_deg=pitch,
+                detector_bins=angular.detector_bins,
+                edges=edges,
+                min_look_bins=options.min_look_bins,
+            )
+        )
+        samples.append(
+            _bin_energy_pitch_detector_samples(
+                values=angular.values,
+                exposure=angular.exposure,
+                pitch_deg=pitch,
+                detector_bins=angular.detector_bins,
+                edges=edges,
+                min_look_bins=options.min_look_bins,
+            )
+        )
+        energies.append(_energy_row(angular.energy))
+        integration_times.append(angular.integration_time_seconds)
+        exposure_modes.append(angular.exposure_mode)
+        positions.append(int(position))
+    cells = edges.size - 1
+    return _PitchRows(
+        positions=np.asarray(positions, dtype=np.int64),
+        spectrum=np.stack(spectra) if spectra else np.empty((0, 32, cells)),
+        exposure=np.stack(exposures) if exposures else np.empty((0, 32, cells)),
+        detector_samples=np.stack(samples) if samples else np.empty((0, 32, cells)),
+        energy=np.stack(energies) if energies else np.empty((0, 32)),
+        integration_time_seconds=np.asarray(integration_times, dtype=float),
+        exposure_modes=tuple(exposure_modes),
+    )
+
+
+def _native_pitch_rows(
+    native: Any,
+    records: Sequence[tuple[PaceRecord, dict[str, Any]]],
+    magnetic: np.ndarray,
+    eligible: np.ndarray,
+    sensor: int,
+    calibration: PaceCalibration | None,
+    edges: np.ndarray,
+    options: PitchAngleSpectrumOptions,
+) -> _PitchRows:
+    """Rust backend: prepare records by look grid and bin each batch in one call."""
+
+    kernel = _native_function(native, "pitch_angle_spectra_batch")
+    count = len(records)
+    cells = edges.size - 1
+    spectrum = np.full((count, 32, cells), np.nan)
+    exposure = np.full((count, 32, cells), np.nan)
+    samples = np.full((count, 32, cells), np.nan)
+    energy = np.full((count, 32), np.nan)
+    integration_time = np.full(count, np.nan)
+    exposure_modes = [""] * count
+    used = np.zeros(count, dtype=bool)
+    for batch in _angular_batches(
+        records,
+        eligible,
+        sensor,
+        calibration,
+        value=options.value,
+        count_correction=options.count_correction,
+    ):
+        positions = batch.positions
+        grid = batch.grid
+        batch_spectrum, batch_exposure, batch_samples = kernel(
+            batch.values,
+            batch.exposure,
+            np.ascontiguousarray(magnetic[positions], dtype=float),
+            grid.theta,
+            grid.phi,
+            grid.detector_bins,
+            grid.weights,
+            edges,
+            options.value,
+            int(options.min_look_bins),
+        )
+        spectrum[positions] = batch_spectrum
+        exposure[positions] = batch_exposure
+        samples[positions] = batch_samples
+        energy[positions] = grid.energy_row
+        integration_time[positions] = batch.integration_time_seconds
+        for position, mode in zip(positions.tolist(), batch.exposure_modes, strict=True):
+            exposure_modes[position] = mode
+        used[positions] = True
+    order = np.flatnonzero(used)
+    return _PitchRows(
+        positions=order,
+        spectrum=spectrum[order],
+        exposure=exposure[order],
+        detector_samples=samples[order],
+        energy=energy[order],
+        integration_time_seconds=integration_time[order],
+        exposure_modes=tuple(exposure_modes[position] for position in order.tolist()),
+    )
+
+
+def _angular_batches(
+    records: Sequence[tuple[PaceRecord, dict[str, Any]]],
+    positions: Sequence[int] | np.ndarray,
+    sensor: int,
+    calibration: PaceCalibration | None,
+    *,
+    value: str,
+    count_correction: CountCorrection,
+    max_cells: int = _BATCH_CELLS,
+) -> Iterator[_AngularBatch]:
+    """Prepared looks of ``records[positions]``, batched by calibration look grid.
+
+    Per record this matches :func:`_record_angular_data`: records it rejects
+    with a ``ValueError`` (unsupported shape, missing angle calibration) are
+    left out, and missing count-correction telemetry raises, in record order,
+    before any batch is prepared.
+    """
+
+    grids: dict[tuple[tuple[int, int, int], int], _LookGrid | None] = {}
+    members: dict[tuple[tuple[int, int, int], int], list[int]] = {}
+    for position in positions:
+        record, header = records[int(position)]
+        shape = _record_count_shape(record)
+        if shape is None:
+            continue
+        key = (shape, int(header.get("svs_tbl", 0)))
+        if key not in grids:
+            try:
+                grids[key] = _look_grid(header, shape, sensor, calibration)
+            except ValueError:
+                grids[key] = None
+        if grids[key] is None:
+            continue
+        _check_record_telemetry(record, shape, count_correction)
+        members.setdefault(key, []).append(int(position))
+    return _prepared_batches(
+        records,
+        members,
+        grids,
+        value=value,
+        count_correction=count_correction,
+        max_cells=max_cells,
+    )
+
+
+def _prepared_batches(
+    records: Sequence[tuple[PaceRecord, dict[str, Any]]],
+    members: dict[tuple[tuple[int, int, int], int], list[int]],
+    grids: dict[tuple[tuple[int, int, int], int], _LookGrid | None],
+    *,
+    value: str,
+    count_correction: CountCorrection,
+    max_cells: int,
+) -> Iterator[_AngularBatch]:
+    for key, member_positions in members.items():
+        grid = grids[key]
+        assert grid is not None
+        step = max(1, max_cells // int(np.prod(grid.shape)))
+        for start in range(0, len(member_positions), step):
+            yield _prepare_angular_batch(
+                records,
+                np.asarray(member_positions[start : start + step], dtype=np.int64),
+                grid,
+                value=value,
+                count_correction=count_correction,
+            )
+
+
+def _prepare_angular_batch(
+    records: Sequence[tuple[PaceRecord, dict[str, Any]]],
+    positions: np.ndarray,
+    grid: _LookGrid,
+    *,
+    value: str,
+    count_correction: CountCorrection,
+) -> _AngularBatch:
+    """Vectorized :func:`_record_angular_data` for records sharing ``grid``."""
+
+    batch_records = [records[position][0] for position in positions.tolist()]
+    sampl_time = np.asarray(
+        [float(records[position][1].get("sampl_time", 0.0)) for position in positions.tolist()],
+        dtype=float,
+    )
+    raw_counts = np.stack([record.arrays["cnt"] for record in batch_records], dtype=float)
+    raw_counts[raw_counts == 65535] = np.nan
+    factor: np.ndarray | None = None
+    if count_correction != "none":
+        factor = _count_correction_factor_batch(batch_records, raw_counts, count_correction)
+    if grid.cell_source is not None:
+        raw_counts = _gather_cells(raw_counts, grid.cell_source)
+        if factor is not None:
+            factor = _gather_cells(factor, grid.cell_source)
+    if factor is None:
+        factor = grid.coverage
+    with np.errstate(divide="ignore", invalid="ignore"):
+        integration_time = np.where(sampl_time <= 0.0, 1.0, 16.0 / sampl_time)
+    nominal_exposure = (
+        integration_time[:, None, None, None] * grid.gfactor * PACE_DEFAULT_EFFICIENCY
+    )
+    if value == "counts":
+        exposure = np.divide(
+            nominal_exposure,
+            factor,
+            out=np.full(nominal_exposure.shape, np.nan, dtype=float),
+            where=np.isfinite(factor) & (factor > 0.0),
+        )
+        values = raw_counts
+    else:
+        exposure = nominal_exposure
+        with np.errstate(divide="ignore", invalid="ignore"):
+            values = raw_counts * factor / nominal_exposure
+    looks = grid.shape[1] * grid.shape[2]
+    return _AngularBatch(
+        positions=positions,
+        grid=grid,
+        values=values.reshape(positions.size, grid.shape[0], looks),
+        exposure=exposure.reshape(positions.size, grid.shape[0], looks),
+        integration_time_seconds=integration_time,
+        exposure_modes=tuple(
+            "calibrated" if grid.has_info and sample > 0.0 else "relative"
+            for sample in sampl_time.tolist()
+        ),
+    )
+
+
+def _record_count_shape(record: PaceRecord) -> tuple[int, int, int] | None:
+    counts = record.arrays.get("cnt")
+    if counts is None or counts.ndim != 3 or counts.shape[0] != 32:
+        return None
+    shape = (int(counts.shape[0]), int(counts.shape[1]), int(counts.shape[2]))
+    return shape if _angular_key(shape[1], shape[2]) is not None else None
+
+
+def _look_grid(
+    header: dict[str, Any],
+    shape: tuple[int, int, int],
+    sensor: int,
+    calibration: PaceCalibration | None,
+) -> _LookGrid:
+    energy, theta, phi, gfactor, detector_bins, enesq, polsq = _calibration_grid(
+        header,
+        shape,
+        sensor,
+        calibration,
+    )
+    has_info = calibration is not None and sensor in calibration.info
+    cell_source: np.ndarray | None = None
+    coverage = np.ones(shape, dtype=float)
+    if has_info:
+        # The same assignment that reorders each record's counts, applied to
+        # raw cell numbers, so repeated sequence numbers resolve identically.
+        source = _assign_by_sequence(
+            shape,
+            enesq,
+            polsq,
+            np.arange(int(np.prod(shape)), dtype=float).reshape(shape),
+            default=-1.0,
+        )
+        source_cells = source.reshape(-1).astype(np.int64)
+        coverage = np.where(source >= 0.0, 1.0, np.nan)
+        if not np.array_equal(source_cells, np.arange(source_cells.size)):
+            cell_source = source_cells
+    flat_energy = _flatten_angular(energy)
+    return _LookGrid(
+        shape=shape,
+        energy=flat_energy,
+        theta=_flatten_angular(theta),
+        phi=_flatten_angular(phi),
+        detector_bins=np.ascontiguousarray(_flatten_angular(detector_bins), dtype=np.int64),
+        weights=_flatten_angular(_domega(theta, shape)),
+        gfactor=gfactor,
+        energy_row=_energy_row(flat_energy),
+        cell_source=cell_source,
+        coverage=coverage,
+        has_info=has_info,
+    )
+
+
+def _gather_cells(values: np.ndarray, cell_source: np.ndarray) -> np.ndarray:
+    """Reorder ``(records, 32, polar, azimuth)`` cells; cells without a source are NaN."""
+
+    flat = values.reshape(values.shape[0], -1)
+    out: np.ndarray = np.take(flat, np.maximum(cell_source, 0), axis=1)
+    out[:, cell_source < 0] = np.nan
+    return out.reshape(values.shape)
+
+
+def _check_record_telemetry(
+    record: PaceRecord,
+    shape: tuple[int, int, int],
+    correction: CountCorrection,
+) -> None:
+    if correction in {"trash", "event_trash"}:
+        trash = record.arrays.get("trash")
+        _check_trash_telemetry(shape, None if trash is None else np.shape(trash))
+    if correction in {"event", "event_trash"}:
+        event = record.arrays.get("event")
+        _check_event_telemetry(None if event is None else np.shape(np.squeeze(event)))
+
+
+def _check_trash_telemetry(
+    counts_shape: tuple[int, ...],
+    trash_shape: tuple[int, ...] | None,
+) -> None:
+    if trash_shape is None:
+        raise _CountCorrectionTelemetryError(
+            "trash count correction requires PACE trash telemetry"
+        )
+    expected_shape = tuple(counts_shape[:2]) + (2,)
+    if tuple(trash_shape) != expected_shape:
+        raise _CountCorrectionTelemetryError(
+            f"PACE trash telemetry must have shape {expected_shape}, received {trash_shape}"
+        )
+
+
+def _check_event_telemetry(event_shape: tuple[int, ...] | None) -> None:
+    if event_shape is None:
+        raise _CountCorrectionTelemetryError(
+            "event count correction requires PACE event telemetry"
+        )
+    if tuple(event_shape) != (16,):
+        raise _CountCorrectionTelemetryError(
+            "PACE event correction currently requires one 16-bin event vector "
+            f"per record, received {event_shape}"
+        )
+
+
+def _count_correction_factor_batch(
+    records: Sequence[PaceRecord],
+    raw_counts: np.ndarray,
+    correction: CountCorrection,
+) -> np.ndarray:
+    """:func:`pace_count_correction_factor` for ``(records, 32, polar, azimuth)`` counts.
+
+    The telemetry of every record was checked by :func:`_check_record_telemetry`.
+    """
+
+    factor = np.ones(raw_counts.shape, dtype=float)
+    corrected = raw_counts
+    if correction in {"trash", "event_trash"}:
+        trash = _stacked_telemetry([record.arrays["trash"] for record in records])
+        observed = np.nansum(raw_counts, axis=3)
+        discarded = np.nansum(trash, axis=3)
+        valid = observed > 0.0
+        trash_factor = np.ones(observed.shape, dtype=float)
+        trash_factor[valid] = (observed[valid] + discarded[valid]) / observed[valid]
+        factor *= trash_factor[..., None]
+        if correction == "event_trash":
+            corrected = raw_counts * trash_factor[..., None]
+    if correction in {"event", "event_trash"}:
+        event = _stacked_telemetry(
+            [np.reshape(record.arrays["event"], (16,)) for record in records]
+        )
+        pair_total = np.nansum(corrected[:, 0::2] + corrected[:, 1::2], axis=(2, 3))
+        valid = (pair_total > 0.0) & np.isfinite(event)
+        event_factor = np.ones(pair_total.shape, dtype=float)
+        event_factor[valid] = event[valid] / pair_total[valid]
+        event_factor[(pair_total > 0.0) & ~np.isfinite(event)] = np.nan
+        factor[:, 0::2] *= event_factor[:, :, None, None]
+        factor[:, 1::2] *= event_factor[:, :, None, None]
+    return factor
+
+
+def _stacked_telemetry(arrays: Sequence[np.ndarray]) -> np.ndarray:
+    # Fill detection depends on the integer dtype, so stack before converting
+    # only when every record shares one dtype.
+    if len({np.asarray(array).dtype for array in arrays}) == 1:
+        return _pace_telemetry_values(np.stack(arrays))
+    return np.stack([_pace_telemetry_values(array) for array in arrays])
 
 
 def _selected_records(pace: PaceData, time: TimeRange) -> list[tuple[PaceRecord, dict[str, Any]]]:
@@ -596,7 +1069,7 @@ def _record_angular_data(
         correction_factor = _assign_by_sequence(shape, enesq, polsq, correction_factor)
     sampl_time = float(header.get("sampl_time", 0.0))
     integration_time = 1.0 if sampl_time <= 0.0 else 16.0 / sampl_time
-    nominal_exposure = integration_time * gfactor * 0.6
+    nominal_exposure = integration_time * gfactor * PACE_DEFAULT_EFFICIENCY
     if value == "counts":
         exposure = np.divide(
             nominal_exposure,
@@ -673,16 +1146,8 @@ def pace_count_correction_factor(
     corrected = counts.copy()
 
     if correction in {"trash", "event_trash"}:
-        if trash is None:
-            raise _CountCorrectionTelemetryError(
-                "trash count correction requires PACE trash telemetry"
-            )
+        _check_trash_telemetry(counts.shape, None if trash is None else np.shape(trash))
         trash = np.asarray(trash, dtype=float)
-        expected_shape = counts.shape[:2] + (2,)
-        if trash.shape != expected_shape:
-            raise _CountCorrectionTelemetryError(
-                f"PACE trash telemetry must have shape {expected_shape}, received {trash.shape}"
-            )
         observed = np.nansum(counts, axis=2)
         discarded = np.nansum(trash, axis=2)
         valid = observed > 0.0
@@ -692,16 +1157,8 @@ def pace_count_correction_factor(
         corrected *= trash_factor[:, :, None]
 
     if correction in {"event", "event_trash"}:
-        if event is None:
-            raise _CountCorrectionTelemetryError(
-                "event count correction requires PACE event telemetry"
-            )
+        _check_event_telemetry(None if event is None else np.shape(event))
         event = np.asarray(event, dtype=float)
-        if event.shape != (16,):
-            raise _CountCorrectionTelemetryError(
-                "PACE event correction currently requires one 16-bin event vector "
-                f"per record, received {event.shape}"
-            )
         pair_total = np.nansum(corrected[0::2] + corrected[1::2], axis=(1, 2))
         valid = (pair_total > 0.0) & np.isfinite(event)
         event_factor = np.ones(16, dtype=float)
@@ -839,21 +1296,11 @@ def _bin_energy_pitch(
 ) -> np.ndarray:
     native = _native_module()
     if native is not None and values.ndim == pitch_deg.ndim == detector_bins.ndim == 2:
-        try:
-            return cast(
-                np.ndarray,
-                native.bin_energy_pitch(
-                    values,
-                    pitch_deg,
-                    detector_bins,
-                    weights,
-                    edges,
-                    value,
-                    min_look_bins,
-                ),
-            )
-        except AttributeError:
-            pass
+        function = _native_function(native, "bin_energy_pitch")
+        return cast(
+            np.ndarray,
+            function(values, pitch_deg, detector_bins, weights, edges, value, min_look_bins),
+        )
     out = np.full((values.shape[0], edges.size - 1), np.nan, dtype=float)
     valid_base = detector_bins == 1
     for bin_index in range(edges.size - 1):
@@ -958,6 +1405,7 @@ def _aligned_sampled_paces(
                 records={},
                 source_files=pace.source_files,
                 record_order=(),
+                backend=pace.backend,
             )
             for pace in paces
         )
@@ -1014,6 +1462,7 @@ def _aligned_sampled_paces(
                 },
                 source_files=pace.source_files,
                 record_order=record_order,
+                backend=pace.backend,
             )
         )
     return tuple(out)
@@ -1108,13 +1557,37 @@ def _combine_spectrum_rows(
 
 @lru_cache(maxsize=1)
 def _native_module() -> Any | None:
-    for module_name in ("sopran._native", "sopran_native"):
-        try:
-            return importlib.import_module(module_name)
-        except ModuleNotFoundError as exc:
-            if exc.name != module_name:
-                raise
+    try:
+        return importlib.import_module(NATIVE_MODULE_NAME)
+    except ModuleNotFoundError as exc:
+        if exc.name != NATIVE_MODULE_NAME:
+            raise
     return None
+
+
+def _native_function(native: Any, name: str) -> Any:
+    # An installed extension lacking a kernel is a stale build: fail instead of
+    # silently switching this call to the Python implementation.
+    function = getattr(native, name, None)
+    if not callable(function):
+        raise BackendError(
+            f"{NATIVE_MODULE_NAME} does not provide {name}; rebuild it with "
+            "`python -m pip install -e .`"
+        )
+    return function
+
+
+def pitch_backend() -> PitchBackend:
+    """Backend of the pitch-angle kernels: ``rust`` when ``sopran._native`` is installed."""
+
+    return "rust" if _native_module() is not None else "python"
+
+
+def _combined_pace_backend(paces: Sequence[PaceData | None]) -> str | None:
+    backends = {pace.backend for pace in paces if pace is not None and pace.backend is not None}
+    if not backends:
+        return None
+    return backends.pop() if len(backends) == 1 else "mixed"
 
 
 def _energy_row(energy: np.ndarray) -> np.ndarray:
@@ -1220,11 +1693,14 @@ def _pitch_spectrum_array(
     source_sensors: tuple[str, ...] = (),
     energy_alignment: str | None = None,
     geometry_rejected_times_unix: Sequence[float] = (),
+    pace_backend: str | None = None,
 ) -> SopranArray:
     try:
         import xarray as xr
     except ImportError as exc:
-        raise RuntimeError("xarray is required for pitch_angle_spectrum()") from exc
+        raise BackendError(
+            f"xarray is required for pitch_angle_spectrum(). {_KAGUYA_EXTRA_HINT}"
+        ) from exc
 
     units = "count" if options.value == "counts" else "eV/(cm^2 s sr eV)"
     attrs: dict[str, Any] = {
@@ -1238,6 +1714,8 @@ def _pitch_spectrum_array(
         "pace_data_mode_policy": PACE_PITCH_DATA_MODE_POLICY,
         "geometry_policy": GEOMETRY_POLICY,
         "excluded_pace_data_modes": [],
+        "backend": pitch_backend(),
+        "pace_backend": pace_backend,
     }
     if geometry_rejected_times_unix:
         attrs["geometry_rejected_times_unix"] = list(geometry_rejected_times_unix)
@@ -1336,6 +1814,8 @@ def _pitch_spectrum_array(
         "pace_data_mode_policy": PACE_PITCH_DATA_MODE_POLICY,
         "geometry_policy": GEOMETRY_POLICY,
         "excluded_pace_data_modes": [],
+        "backend": attrs["backend"],
+        "pace_backend": pace_backend,
     }
     if geometry_rejected_times_unix:
         parameters["geometry_rejected_times_unix"] = list(geometry_rejected_times_unix)
@@ -1371,6 +1851,7 @@ def _empty_pitch_spectrum(
     *,
     edges: np.ndarray | None = None,
     geometry_rejected_times_unix: Sequence[float] = (),
+    pace_backend: str | None = None,
 ) -> SopranArray:
     edges = np.linspace(0.0, 180.0, 17) if edges is None else edges
     return _pitch_spectrum_array(
@@ -1385,4 +1866,5 @@ def _empty_pitch_spectrum(
         files=files,
         options=options,
         geometry_rejected_times_unix=geometry_rejected_times_unix,
+        pace_backend=pace_backend,
     )

@@ -33,11 +33,32 @@ From a `View`, `view.frame_context()` uses the SPICE kernels, time scale, and ba
 - A transform to the same frame is recorded as an identity transform.
 - Transforms between different frames currently use `spiceypy` (SPICE). Pass a leap-second kernel and the frame kernels and
   ephemerides that define both frames in `spice_kernels`. If something is missing, SOPRAN stops with `FrameTransformError` instead of guessing.
-  `SSE` and `GSE` are not in NAIF's generic kernels, so they need a frame kernel that defines them.
+  `SSE` and `GSE` are not in NAIF's generic kernels. SOPRAN defines them in a bundled frame kernel (`sopran/frames/sopran_frames.tf`)
+  and loads it automatically when a transform involves them. As in the THEMIS/ARTEMIS SPEDAS routines (`gse2sse.pro`, `sse2sel.pro`),
+  `SSE` has X from the Moon to the Sun, Y as the ecliptic north pole (ecliptic of date) crossed with X, and Z = X × Y.
+  Because the Moon leaves the ecliptic plane, Z differs slightly from ecliptic north. `GSE` has X from the Earth to the Sun and Z aligned with ecliptic north.
+- Directional quantities such as magnetic field and velocity are only rotated to the new axes.
+- Arrays with length units (`km`, `m`) are treated as positions. When the target frame has a different origin, the origin moves too.
+  SOPRAN treats positions in `GSE`, `GSM`, and `SM` as Earth-centred and positions in `SSE`, `SEL`, `MOON_ME`, `MOON_PA`, and `IAU_MOON` as Moon-centred.
+  For example, `GSE` to `SSE` rotates the axes and subtracts the Moon's position seen from the Earth, so it also needs a planetary ephemeris kernel such as DE421.
+  The new origin is recorded in the array's `attrs["origin"]` and in the `frame_transform` record.
+  To transform positions from a frame without its own origin, such as `J2000`, into an Earth- or Moon-centred frame, set `attrs["origin"]` (`"EARTH"`, `"MOON"`, ...).
+  Without it, SOPRAN raises `FrameTransformError` instead of guessing.
+- Times are read in the `time_scale` (`utc`, `tdb`, or `tt`; `et` is an alias of `tdb` and `tdt` of `tt`). The default is `utc`;
+  other values raise `ConfigError`.
 - Transforms among `GSE`, `GSM`, and `SM` are planned to use `spacepy` and are not implemented.
   `frames.plan("GSE", "GSM")` reports `status` `"planned"`, and attempting the transform raises `FrameTransformError`.
 
-`frames.plan(source, target)` returns the selected backend and status (`applied`, `implemented`, `planned`) without running anything.
+`frames.plan(source, target)` returns the selected backend and status without running anything.
+
+| Status | Meaning |
+|---|---|
+| `applied` | Same frame (identity) |
+| `implemented` | Both frames are defined by SPICE itself, NAIF's generic kernels, or SOPRAN's frame kernel |
+| `needs_kernel_frame` | A frame defined only by mission kernels, such as a spacecraft frame; pass those kernels in `spice_kernels` |
+| `planned` | Planned (among `GSE`, `GSM`, and `SM`) |
+| `unavailable` | A label without a single definition (`SEL`, `Moon body-fixed`); relabel the data with its defining frame first |
+
 `frames.metadata()` separates the backends installed in the environment (`available_backends`) from those SOPRAN treats as implemented (`implemented_backends`).
 
 You normally do not choose a backend. Fix one only when the research requires it, with `FrameContext(default_backend="spiceypy")`
@@ -45,9 +66,17 @@ or `project.view(..., backend={"frames": "spiceypy"})`.
 
 ## Getting SPICE kernels
 
-When KAGUYA `orbit.sza` gets no kernels and the download policy is not `never`, it fetches NAIF generic kernels
-(leap seconds, lunar frames, DE421) into the Store's `raw/spice/kernels/`.
-For other transforms, prepare the kernels and pass them to `FrameContext`.
+`spn.frames.moon_spice_kernels()` returns the NAIF generic kernels needed among the lunar frames (`MOON_ME`, `MOON_PA`), `SSE`,
+and `GSE` (leap seconds, lunar frames and orientation, DE421). They are stored in the Store's
+`raw/spice/naif-generic-kernels/generic_kernels/` and kernels already present are not retrieved again.
+
+```python
+frames = spn.FrameContext(spice_kernels=spn.frames.moon_spice_kernels())
+art = spn.artemis.p1.state.position.load(time)          # SSE (Moon-centred)
+art_me = art.transform("MOON_ME", context=frames)
+```
+
+KAGUYA `orbit.sza` uses the same kernels when none are given.
 Kernels including KAGUYA attitude are available from `sopran.missions.kaguya.selene_spice_kernels(store, time)`.
 
 ## Common frames
@@ -55,6 +84,7 @@ Kernels including KAGUYA attitude are available from `sopran.missions.kaguya.sel
 | Name | Meaning |
 |---|---|
 | `MOON_ME` | Moon-fixed Mean Earth/Polar Axis frame |
+| `MOON_PA` | Moon-fixed Principal Axis frame |
 | `SSE` | Moon-centered Selenocentric Solar Ecliptic frame |
 | `GSE` | Earth-centered Geocentric Solar Ecliptic frame |
 | `GSM` | Earth-centered Geocentric Solar Magnetospheric frame |

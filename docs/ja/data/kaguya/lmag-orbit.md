@@ -30,6 +30,8 @@ spn.stack(kg.lmag.bmag.load(time).line(), altitude.line()).plot()
 
 軌道幾何と磁力線の接続は計算結果を既定でStoreに保存し（`cache="use"`）、2回目からは読み直すだけになります。
 元ファイルが欠けて`missing="empty"`や`"warn"`で読んだ結果は保存しません。
+保存先の区別（variant）は、結果を変える引数（半径、磁力線の向き、太陽方向とSPICEカーネルの内容）とLMAGの版から作ります。
+保存した結果から読んだときも、`files`には計算時と同じ期間のLMAGファイルが入ります。
 
 ## 太陽天頂角
 

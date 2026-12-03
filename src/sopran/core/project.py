@@ -325,6 +325,12 @@ class Project:
         for key in ("frame", "cache", "download", "quality", "time_scale"):
             if key in case_config:
                 defaults[key] = case_config[key]
+        # Analysis conditions (frame, time scale, quality, region, kernels) are part of the
+        # case. Execution policy (download, cache, backends) belongs to the machine and
+        # session, which outrank the case file; download is resolved separately.
+        session = current_session_config()
+        if session.cache is not None:
+            defaults["cache"] = session.cache
         return defaults
 
     def save_case(
@@ -474,7 +480,7 @@ class Case:
             frame=self.frame,
             cache=self.cache,
             download=self.download,
-            backends=_case_backends(self.defaults),
+            backends={**_case_backends(self.defaults), **current_session_config().backends},
             spice_kernels=None if spice_kernels is None else tuple(spice_kernels),
             time_scale=_optional_str(self.defaults.get("time_scale")),
         )

@@ -39,12 +39,12 @@ sopran-store --data-root /path/to/sopran_data sync-list --raw spice > files.txt
 ## 元ファイルを共有する
 
 共有する元ファイルを選び、Storeの`raw/`内の相対パスを保って研究室のストレージへコピーします。
-KAGUYA PACEの校正テーブルを置く場合は、共有先の`raw/kaguya/calibration/pace/`にコピーします。
+KAGUYA PACEの校正テーブルを置く場合は、共有先の`raw/kaguya/kyoto-u-kaguya-pace-calibration/`にコピーします。
 
 ```bash
-mkdir -p /mnt/lab/sopran/raw/kaguya/calibration/pace
-rsync -av --delay-updates /path/to/sopran_data/raw/kaguya/calibration/pace/ \
-  /mnt/lab/sopran/raw/kaguya/calibration/pace/
+mkdir -p /mnt/lab/sopran/raw/kaguya/kyoto-u-kaguya-pace-calibration
+rsync -av --delay-updates /path/to/sopran_data/raw/kaguya/kyoto-u-kaguya-pace-calibration/ \
+  /mnt/lab/sopran/raw/kaguya/kyoto-u-kaguya-pace-calibration/
 ```
 
 元ファイルに付属する`.sopran.json`やラベルファイルは一緒に置きます。マニフェストがある場合は、
@@ -55,8 +55,8 @@ SOPRANが手元に取り込む際にチェックサムを照合します。
 
 Storeは次の約束を守るように書いています。送り先のルートのパスが違っても、同じデータセットとして使えます。
 
-- **参照はルートからの相対パス。** マニフェストやカタログに絶対パスを書きません。Storeの外にあるファイルは、
-  チェックサムと元の場所の手がかりとして記録するだけで、探索には使いません。
+- **参照はルートからの相対パス。** マニフェストやカタログに絶対パスを書きません。Storeの外にある入力ファイル
+  （手元のSPICEカーネルなど）は、マニフェストの`external_source_files`に名前・sha256・サイズだけを記録し、探索には使いません。
 - **キャッシュのIDは内容から決まる。** `variant_id`は設定と入力（元ファイルのチェックサムやSPICEカーネルの名前・ハッシュ・サイズ）から作ります。
   同じ処理はどの計算機でも同じIDになり、運んだ結果がそのまま再利用されます。
 - **シャードの付属JSONが正本。** 各シャードは一時ファイルに書いてから名前を変え、隣に`<shard>.sopran.json`を置きます。

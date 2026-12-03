@@ -109,12 +109,12 @@ def test_blue_ghost_uses_fractional_utc_and_published_field_units(tmp_path):
     assert data.time.values[0] == np.datetime64("2025-03-03T18:55:39.984400000")
     np.testing.assert_array_equal(data.values, [[-60, 0, 30]])
     assert lms.electric_field.schema().units == "mV/m"
-    assert lms.electric_field.plan().remote_files[0].endswith("lms_DiffE_20250303_1.csv")
+    assert lms.electric_field.plan().urls[0].endswith("lms_DiffE_20250303_1.csv")
     assert lms.electric_field.load().to_xarray().shape == (0, 2)
     with pytest.raises(spn.DatasetNotFoundError):
         lms.electric_field.load(missing="error")
     partial = spn.period("2025-03-02T23:59", "2025-03-03T18:55:40")
-    assert len(lms.magnetic_field.plan(partial).remote_files) == 1
+    assert len(lms.magnetic_field.plan(partial).urls) == 1
     with pytest.warns(UserWarning, match="2025-03-02"):
         assert lms.magnetic_field.load(partial, missing="warn").to_xarray().sizes["time"] == 1
 
@@ -147,7 +147,7 @@ def test_sara_catalog_and_native_matrix_preserve_product_and_utc(tmp_path):
     assert swim.load() == ()
     with pytest.raises(spn.DatasetNotFoundError, match="Missing SARA product catalog"):
         swim.load(missing="error")
-    dataset = swim.plan().dataset_id
+    dataset = swim.plan().parameters["archive_dataset"]
     product = "SARA_SWIM_01CM_43_R01459_01"
     qualified = f"{dataset}:DATA:{product}"
     path = store.raw_path("chandrayaan1", "esa-psa", dataset, f"{product}_1.0.zip")

@@ -17,9 +17,14 @@ Storeのディレクトリとファイルの形式です。使い方は[Storeに
 ## 元ファイル
 
 ```text
-raw/<mission>/<provider>/<配布元のパス>/<ファイル名>
-raw/<mission>/<provider>/<配布元のパス>/<ファイル名>.sopran.json
+raw/<mission>/<provider>/<provider_path>
+raw/<mission>/<provider>/<provider_path>.sopran.json
 ```
+
+`provider_path`は配布元のアーカイブでのパスで、取得元のURLは配布元のベースURLにこのパスをつないだものです。
+たとえばARTEMIS P1のFGMは`raw/artemis/nasa-spdf/themis/thb/l2/fgm/2011/thb_l2_fgm_20110701_v01.cdf`、
+NAIFの汎用カーネルは`raw/spice/naif-generic-kernels/generic_kernels/lsk/naif0012.tls`に置きます。
+`<mission>`はミッション名、SPICEの汎用カーネルでは`spice`です。
 
 付属JSONには次を記録します。
 
@@ -29,6 +34,16 @@ raw/<mission>/<provider>/<配布元のパス>/<ファイル名>.sopran.json
 | `filename`、`mission`、`provider`、`provider_path`、`version` | 配布元での識別 |
 | `download_url`、`acquired_at` | 取得元と取得日時（UTC） |
 | `checksum`、`size_bytes` | sha256とバイト数 |
+| `migrated_without_manifest` | 付属JSONの無いファイルを移行で登録したとき`true` |
+
+### 以前の配置からの移行
+
+以前の版は一部の元ファイルを別の場所に置いていました（`raw/artemis/themis/`、`raw/omni/omni2_YYYY.dat`、`raw/kaguya/pds3/`、
+`raw/spice/kernels/`など）。`sopran-store migrate-raw`は、各ミッションが登録した移行規則か付属JSONの
+`mission`・`provider`・`provider_path`から新しい場所を決め、ファイルと付属JSONを移します（[コマンドライン](cli.md#sopran-store)）。
+移したファイルを`source_files`などで参照するデータセットのマニフェストも書き換えます。
+移す先に別のファイルがあるときは上書きせず`conflicts`に、規則も付属JSONも無いファイルは`unmanaged`に挙げて残します。
+変更の記録は`registry/raw-migration-<UTC時刻>.jsonl`（変更の前に1行ずつ追記するJSON Lines）に書き、`sopran-store revert-raw <記録>`で元に戻せます。移行後に内容が変わったファイルがあれば、SHA-256を照合して復元を中断します。
 
 ## データセット
 
@@ -60,11 +75,15 @@ features/kaguya/lmag/magnetic_connection/variants/sphere_1737.4_both/
 | `status` | `scratch`、`candidate`（既定）、`adopted`、`deprecated` |
 | `managed` | SOPRANが自動で作り再利用するデータセットか。同期の既定の対象になる |
 | `time_coverage` | データの期間 |
-| `source_files`、`source_datasets` | 入力の元ファイル（Store内はルートからの相対パス）と入力データセット |
+| `source_files`、`source_datasets` | Store内の入力ファイル（ルートからの相対パス）と入力データセット |
+| `external_source_files` | Store外の入力ファイル（手元のSPICEカーネルなど）。`name`・`checksum`（sha256）・`size_bytes`だけを記録し、パスは書かない。書き込み時に読めなかったファイルは`checksum`と`size_bytes`が`null`。外部の入力があるときだけ置く |
 | `provenance` | 来歴。Pipelineの段・期間・ダウンロード方針・run ID、解析条件（`context`）など |
 | `parameters` | 生成に使った設定。処理履歴（`operations`）、時刻合わせの設定（`alignment`）など |
 | `partitioning` | シャードの分け方（例：`["year", "month", "day"]`） |
 | `producer`、`software`、`created_at` | 作った処理、SOPRANとPythonの版、作成日時 |
+
+以前の版が`source_files`に書いたStore外の絶対パスも読めます。これはStore外の入力として扱い、
+`store.verify_dataset()`はStore内の元ファイルだけを照合します。
 
 Parquetのデータセットは、スキーマの次元と表の列の対応を`storage_layout`に記録します。
 

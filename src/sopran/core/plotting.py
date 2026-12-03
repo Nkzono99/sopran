@@ -313,16 +313,23 @@ class PlotStack:
             "artifacts": [artifact.path.name for artifact in artifacts],
             "artifact_formats": [artifact.format for artifact in artifacts],
         }
-        for artifact in artifacts:
-            if artifact.format == "png":
-                fig.savefig(artifact.path)
-            elif artifact.format == "html":
-                artifact.path.write_text(
-                    _html_quicklook(name=name, fig=fig, metadata=payload),
-                    encoding="utf-8",
-                )
-            else:
-                raise ValueError("PlotStack.quicklook() currently supports png and html")
+        try:
+            for artifact in artifacts:
+                if artifact.format == "png":
+                    fig.savefig(artifact.path)
+                elif artifact.format == "html":
+                    artifact.path.write_text(
+                        _html_quicklook(name=name, fig=fig, metadata=payload),
+                        encoding="utf-8",
+                    )
+                else:
+                    raise ValueError("PlotStack.quicklook() currently supports png and html")
+        finally:
+            # quicklook creates the figure and returns only files, so release it from
+            # pyplot; batch quicklooks would otherwise accumulate open figures.
+            import matplotlib.pyplot as plt
+
+            plt.close(fig)
         metadata_path = target_root / f"{name}.json"
         metadata_path.write_text(
             json.dumps(payload, indent=2, sort_keys=True) + "\n",

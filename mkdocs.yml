@@ -53,6 +53,7 @@ plugins:
             Storeにデータを保存する: Storing Data
             Storeを別マシンへ運ぶ: Moving A Store
             時刻をそろえる: Time Alignment
+            複数の観測を照合する: Matching Observations
             座標変換: Coordinate Frames
             バッチ処理: Batch Pipelines
             データ: Data
@@ -142,6 +143,7 @@ nav:
       - Storeにデータを保存する: guide/store.md
       - Storeを別マシンへ運ぶ: guide/store-sync.md
       - 時刻をそろえる: guide/alignment.md
+      - 複数の観測を照合する: guide/matching.md
       - 座標変換: guide/frames.md
       - バッチ処理: guide/pipeline.md
   - データ:

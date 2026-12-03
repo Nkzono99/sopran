@@ -1,6 +1,6 @@
 from sopran.core.sources import register_source
+from sopran.missions.kaguya.archive import KaguyaArchive
 from sopran.missions.kaguya.data import KaguyaESA1Data, KaguyaPaceData
-from sopran.missions.kaguya.files import KaguyaFileSource
 from sopran.missions.kaguya.ion3d import PaceIon3D, PaceIonGrid, pace_ion_3d
 from sopran.missions.kaguya.lmag import KaguyaLmagData, read_lmag_public
 from sopran.missions.kaguya.lrs import KaguyaLrsData, read_lrs_public
@@ -34,7 +34,7 @@ register_source("kaguya", "sopran.missions.kaguya.mission:Kaguya.from_view")
 __all__ = [
     "Kaguya",
     "KaguyaESA1Data",
-    "KaguyaFileSource",
+    "KaguyaArchive",
     "KaguyaLrsData",
     "KaguyaLmagData",
     "KaguyaPaceData",

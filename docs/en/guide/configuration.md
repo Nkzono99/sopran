@@ -156,9 +156,13 @@ Earlier entries win.
 | Project root (short entry points, `spn.view`, `spn.Store()`) | session `project=` > first `sopran.toml` found upward > user `[project].root` > current directory |
 | Artifact root | argument > session > `SOPRAN_ARTIFACT_ROOT` > Project `[project]` > user `[project]` > Project root |
 | Download | argument (`load`, mission, `View`) > session > `SOPRAN_OFFLINE` > `SOPRAN_DOWNLOAD_MODE` > Case value > Project `[defaults]` > user `[defaults]` > `missing` |
-| `frame`, `cache` | argument > session > Project `[defaults]` > user `[defaults]` |
-| Backends | argument > session > Project `[backends]` > user `[backends]` > automatic |
+| `frame`, `time_scale`, `quality` | argument > Case value > session > Project `[defaults]` > user `[defaults]` |
+| `cache` | argument > session > Case value > Project `[defaults]` > user `[defaults]` |
+| Backends | argument > session > Case value > Project `[backends]` > user `[backends]` > automatic |
 | Case region | `[cases.<name>.region]` > `[defaults.region]` |
+
+Analysis conditions (`frame`, `time_scale`, `quality`, the region) are part of a Case's definition, so the Case value outranks the session.
+Execution policy (download, `cache`, backends) depends on the machine and the run, so the session and environment variables outrank the Case value.
 
 The Store root and the download policy resolve in the same order whether you use a short entry point such as `spn.kaguya`,
 an explicit object such as `spn.Kaguya()`, `spn.Store()`, or a `View` or `Case`.
