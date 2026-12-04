@@ -103,7 +103,8 @@ class RasterLayer:
 
     @property
     def shape(self) -> tuple[int, int]:
-        return self.values.shape
+        rows, columns = self.values.shape
+        return int(rows), int(columns)
 
     @property
     def missing(self) -> tuple[MissingUnit, ...]:

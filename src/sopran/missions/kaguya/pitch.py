@@ -1439,10 +1439,10 @@ def _aligned_sampled_paces(
     if cadence_seconds is not None:
         sampled: dict[int, tuple[float, tuple[int, ...]]] = {}
         for pair in pairs:
-            instant = float(times[0][pair[0]])
-            bucket = int(np.floor(instant / cadence_seconds))
+            reference_time = float(times[0][pair[0]])
+            bucket = int(np.floor(reference_time / cadence_seconds))
             center = (bucket + 0.5) * cadence_seconds
-            distance = abs(instant - center)
+            distance = abs(reference_time - center)
             current = sampled.get(bucket)
             if current is None or distance < current[0]:
                 sampled[bucket] = (distance, pair)

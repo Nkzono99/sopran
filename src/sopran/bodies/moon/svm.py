@@ -23,8 +23,8 @@ def read_tsunakawa_svm_text(
         raise DecodeError(f"Tsunakawa SVM file contains no numeric grid rows: {source_path}")
     lons = np.asarray(sorted({row[0] for row in rows}), dtype=np.float64)
     lats = np.asarray(sorted({row[1] for row in rows}), dtype=np.float64)
-    lon_index = {value: index for index, value in enumerate(lons)}
-    lat_index = {value: index for index, value in enumerate(lats)}
+    lon_index = {float(value): index for index, value in enumerate(lons)}
+    lat_index = {float(value): index for index, value in enumerate(lats)}
     values = np.full((lats.size, lons.size), np.nan, dtype=np.float64)
     for lon, lat, bt in rows:
         values[lat_index[lat], lon_index[lon]] = bt
