@@ -52,6 +52,7 @@ plugins:
             設定: Configuration
             Storeにデータを保存する: Storing Data
             Storeを別マシンへ運ぶ: Moving A Store
+            収録していないデータを使う: Data SOPRAN Does Not Ship
             時刻をそろえる: Time Alignment
             複数の観測を照合する: Matching Observations
             座標変換: Coordinate Frames
@@ -142,6 +143,7 @@ nav:
       - 設定: guide/configuration.md
       - Storeにデータを保存する: guide/store.md
       - Storeを別マシンへ運ぶ: guide/store-sync.md
+      - 収録していないデータを使う: guide/custom-sources.md
       - 時刻をそろえる: guide/alignment.md
       - 複数の観測を照合する: guide/matching.md
       - 座標変換: guide/frames.md

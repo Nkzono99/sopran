@@ -21,6 +21,7 @@ store = spn.Store("/path/to/sopran_data")
 | `registry` | Search indexes | Automatic |
 
 Each file in `raw/` has a sidecar JSON (`<filename>.sopran.json`) with its source URL, checksum, and retrieval time.
+To place files obtained by hand or from missions SOPRAN does not ship, see [Using Data SOPRAN Does Not Ship](custom-sources.md).
 
 ## Caching avoids recomputation
 

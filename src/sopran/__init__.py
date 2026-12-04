@@ -5,12 +5,14 @@ from typing import TYPE_CHECKING, Any
 from sopran.bodies import Moon
 from sopran.core import (
     AlignmentResult,
+    ArchiveFiles,
     Availability,
     BackendError,
     ConfigError,
     Database,
     DatasetNotFoundError,
     DecodeError,
+    Documented,
     DownloadError,
     EventCatalog,
     FeatureMatrix,
@@ -56,6 +58,7 @@ from sopran.core import (
     month,
     period,
     rebin,
+    register_source,
     resample_like,
     spectrogram,
     stack,
@@ -124,6 +127,8 @@ def __dir__() -> list[str]:
 
 
 __all__ = [
+    "ArchiveFiles",
+    "Documented",
     "GuidePage",
     "InfoPage",
     "AlignmentResult",
@@ -212,6 +217,7 @@ __all__ = [
     "normalize_frame",
     "period",
     "rebin",
+    "register_source",
     "resample_like",
     "schema_reference_markdown",
     "spectrogram",

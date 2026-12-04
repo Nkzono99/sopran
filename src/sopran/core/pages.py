@@ -9,16 +9,52 @@ _LANGUAGE_LABELS = {
 }
 
 
-class ProductDocumentation:
-    """Discovery pages for a product with a published guide and a short usage example."""
+class Documented:
+    """Discovery pages (``info()``, ``guide()``, ``example()``) from a few attributes.
+
+    Set ``title``, ``description`` and ``example_code`` (Python lines run after
+    ``import sopran as spn``), and optionally ``docs_url``, a page of your own that
+    ``guide()`` links. Sources, instruments and endpoints that SOPRAN does not ship
+    inherit it to satisfy the exploration contract of :mod:`sopran.core.contract`.
+    The same text serves both guide languages.
+    """
 
     title: str
     description: str
-    docs_path: str
-    example_code: str
+    example_code: str = ""
+    docs_url: str | None = None
 
     def info(self) -> InfoPage:
         return InfoPage(self.title, (self.description,))
+
+    def guide(self, *, language: str = "ja") -> GuidePage:
+        if language not in _LANGUAGE_LABELS:
+            raise ValueError(f"Unsupported guide language: {language}")
+        markdown = f"# {self.title}\n\n{self.description}\n"
+        if self.docs_url:
+            markdown += f"\n[{self.title}]({self.docs_url})\n"
+        languages = tuple(_LANGUAGE_LABELS)
+        return GuidePage(
+            self.title,
+            markdown,
+            self.docs_url or self.title,
+            url=self.docs_url,
+            language=language,
+            available_languages=languages,
+            translations={item: markdown for item in languages},
+            urls={item: self.docs_url for item in languages},
+        )
+
+    def example(self) -> GuidePage:
+        return GuidePage(
+            self.title, f"```python\nimport sopran as spn\n{self.example_code}\n```", self.title
+        )
+
+
+class ProductDocumentation(Documented):
+    """Discovery pages for a product with a published guide and a short usage example."""
+
+    docs_path: str
 
     def guide(self, *, language: str = "ja") -> GuidePage:
         urls = public_doc_urls(self.docs_path)
@@ -34,11 +70,6 @@ class ProductDocumentation:
             translations=pages,
             language=language,
             available_languages=tuple(urls),
-        )
-
-    def example(self) -> GuidePage:
-        return GuidePage(
-            self.title, f"```python\nimport sopran as spn\n{self.example_code}\n```", self.title
         )
 
 

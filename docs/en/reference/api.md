@@ -223,6 +223,8 @@ For usage, see the User Guide and Data pages.
 
 ::: sopran.core.sources.source_names
 
+::: sopran.core.pages.Documented
+
 ::: sopran.core.contract.DataSource
 
 ::: sopran.core.contract.Instrument

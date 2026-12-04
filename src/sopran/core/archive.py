@@ -96,7 +96,12 @@ class FileResult:
 
 @dataclass(frozen=True)
 class ArchiveFiles:
-    """Files of one mission from one provider, mirrored under ``raw/<mission>/<provider>/``."""
+    """Files of one mission from one provider, mirrored under ``raw/<mission>/<provider>/``.
+
+    An empty ``base_url`` describes a provider without plain HTTPS links: its files
+    are placed with :meth:`import_file`, plans mark absent ones ``manual`` and
+    loads report them as ``manual_acquisition``.
+    """
 
     store: Store
     mission: str
@@ -127,6 +132,35 @@ class ArchiveFiles:
         self._raw_parts(relative)
         return self.base_url + relative
 
+    def _source_url(self, relative: str, url: str | None) -> str | None:
+        if url:
+            return url
+        return self.url(relative) if self.base_url else None
+
+    def import_file(
+        self,
+        source: Path | str,
+        relative: str,
+        *,
+        data_version: str | None = None,
+        overwrite: bool = False,
+    ) -> Path:
+        """Copy a file obtained outside SOPRAN to the Store path of ``relative``.
+
+        See :meth:`sopran.core.store.Store.import_raw_file`.
+        """
+
+        record = self.store.import_raw_file(
+            source,
+            mission=self.mission,
+            provider=self.provider,
+            provider_path=relative,
+            data_version=data_version,
+            download_url=self._source_url(relative, None),
+            overwrite=overwrite,
+        )
+        return record.path
+
     def _raw_parts(self, relative: str) -> tuple[str, ...]:
         parts = PurePosixPath(relative)
         if (
@@ -147,7 +181,7 @@ class ArchiveFiles:
             return "local"
         if any(path.is_file() for path in shared):
             return "shared"
-        return "remote" if (url or self.base_url) else "manual"
+        return "remote" if self._source_url(relative, url) else "manual"
 
     def planned(
         self,
@@ -160,7 +194,7 @@ class ArchiveFiles:
     ) -> PlannedFile:
         """Plan entry for one archive file."""
 
-        resolved_url = url or self.url(relative)
+        resolved_url = self._source_url(relative, url)
         return PlannedFile(
             provider_path=relative,
             status=self.status(relative, url=resolved_url),
@@ -192,8 +226,8 @@ class ArchiveFiles:
         relative = f"{directory}/{display}"
         return PlannedFile(
             provider_path=relative,
-            status="remote",
-            url=f"{self.base_url}{directory}/",
+            status="remote" if self.base_url else "manual",
+            url=f"{self.base_url}{directory}/" if self.base_url else None,
             raw_path=self.raw_relative(relative),
             time=time,
             role=role,
@@ -237,14 +271,23 @@ class ArchiveFiles:
 
         ``never`` reads only the Store (``not_downloaded`` otherwise), ``missing``
         retrieves files the Store lacks and ``always`` retrieves again. A provider
-        HTTP 404 gives ``not_in_archive``; other failures raise
+        HTTP 404 gives ``not_in_archive``; a file without a URL that the Store
+        lacks gives ``manual_acquisition``; other failures raise
         :class:`~sopran.core.errors.DownloadError` and keep any previous file.
         ``sha256`` and ``check`` (called with the downloaded temporary file) are
         verified before the file replaces the Store copy.
         """
 
         parts = self._raw_parts(relative)
-        source_url = url or self.base_url + relative
+        source_url = self._source_url(relative, url)
+        if source_url is None:
+            # Nothing to retrieve from: use the Store copy whatever the policy.
+            target = self.store.raw_input_path(*parts)
+            if target.is_file():
+                if sha256 is not None:
+                    _check_registered_checksum(target, sha256)
+                return FileResult(relative, target)
+            return FileResult(relative, None, "manual_acquisition")
         if download == "always":
             target = self.store.raw_path(*parts)
         else:
@@ -283,11 +326,13 @@ class ArchiveFiles:
         """
 
         shown = f"{directory}/{display or pattern.pattern}"
-        if download != "always":
+        if download != "always" or not self.base_url:
             name = newest_local_version(self.locations(directory), pattern)
             if name is not None:
                 local_policy: DownloadMode = "never" if download == "never" else "missing"
                 return self.resolve(f"{directory}/{name}", download=local_policy)
+        if not self.base_url:
+            return FileResult(shown, None, "manual_acquisition")
         if download == "never":
             return FileResult(shown, None, "not_downloaded", f"{self.base_url}{directory}/")
         cache = listings if listings is not None else {}

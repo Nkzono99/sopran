@@ -9,7 +9,7 @@ from dataclasses import InitVar, dataclass, field
 from datetime import UTC, datetime
 from hashlib import sha256
 from importlib.metadata import PackageNotFoundError, version
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from shutil import copyfileobj
 from tempfile import NamedTemporaryFile
 from typing import Any, cast
@@ -205,6 +205,74 @@ class Store:
         }
         _write_json(manifest_path, manifest)
         return RawFileRecord(path=raw_file, manifest_path=manifest_path)
+
+    def import_raw_file(
+        self,
+        source: Path | str,
+        *,
+        mission: str,
+        provider: str,
+        provider_path: str,
+        data_version: str | None = None,
+        download_url: str | None = None,
+        overwrite: bool = False,
+    ) -> RawFileRecord:
+        """Copy a file obtained outside SOPRAN into ``raw/<mission>/<provider>/<provider_path>``.
+
+        Use it for files acquired by hand (a request form, a collaborator, a portal
+        without plain HTTPS links). ``provider_path`` is the file's path at its
+        provider, as for downloaded files. The copy is written to a temporary file
+        and then put in place, and its manifest records the checksum; ``source`` is
+        left untouched and its location is not recorded. An identical file already
+        in place is only registered; a different one raises ``FileExistsError``
+        unless ``overwrite=True``.
+        """
+
+        source_path = Path(source)
+        if not source_path.is_file():
+            raise FileNotFoundError(f"File to import not found: {source_path}")
+        target = self.raw_path(*_raw_relative_parts(mission, provider, provider_path))
+        relative = target.relative_to(self.raw_path())
+        if target.exists() and target.resolve() == source_path.resolve():
+            return self.register_raw_file(
+                relative,
+                mission=mission,
+                provider=provider,
+                provider_path=provider_path,
+                data_version=data_version,
+                download_url=download_url,
+            )
+        if target.is_file() and not overwrite:
+            if _sha256_file(target) != _sha256_file(source_path):
+                raise FileExistsError(
+                    f"A different file is already stored at {target}; "
+                    "pass overwrite=True to replace it."
+                )
+            if target.with_name(target.name + SHARD_SIDECAR_SUFFIX).is_file():
+                return self.raw_file(relative)
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            temporary: Path | None = None
+            try:
+                with NamedTemporaryFile(
+                    dir=target.parent, suffix=TEMP_MARKER, delete=False
+                ) as out, source_path.open("rb") as stream:
+                    temporary = Path(out.name)
+                    copyfileobj(stream, out)
+                # The old manifest describes the old content.
+                target.with_name(target.name + SHARD_SIDECAR_SUFFIX).unlink(missing_ok=True)
+                temporary.replace(target)
+            finally:
+                if temporary is not None:
+                    temporary.unlink(missing_ok=True)
+        return self.register_raw_file(
+            relative,
+            mission=mission,
+            provider=provider,
+            provider_path=provider_path,
+            data_version=data_version,
+            download_url=download_url,
+        )
 
     def rebuild_raw_file_registry(self) -> Any:
         path = self.registry_path("raw_files.parquet")
@@ -927,6 +995,29 @@ class RawFileRecord:
 
     def verify_checksum(self) -> bool:
         return self.manifest().get("checksum") == _sha256_file(self.path)
+
+
+def _raw_relative_parts(mission: str, provider: str, provider_path: str) -> tuple[str, ...]:
+    """Path components below ``raw/`` of ``<mission>/<provider>/<provider_path>``."""
+
+    for name, value in (("mission", mission), ("provider", provider)):
+        if (
+            not value
+            or value != value.strip()
+            or any(char in value for char in '/\\:*?"<>|')
+            or value in (".", "..")
+        ):
+            raise ValueError(f"{name} must be one portable path component: {value!r}")
+    parts = PurePosixPath(provider_path)
+    if (
+        not parts.parts
+        or parts.is_absolute()
+        or ".." in parts.parts
+        or ":" in provider_path
+        or "\\" in provider_path
+    ):
+        raise ValueError(f"provider_path must be provider-relative: {provider_path!r}")
+    return mission, provider, *parts.parts
 
 
 def _dataset_parts(dataset_id: str) -> tuple[str, ...]:

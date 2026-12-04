@@ -3,6 +3,7 @@
 新しいミッションや天体のデータを`spn.<name>`・`view.<name>`・`spn.load("<name>...")`から使えるようにする手順です。
 探索の手段（`info()`・`guide()`・`schema()`・`plan()`・`example()`）までそろった例は`src/sopran/missions/artemis/`（ARTEMIS）、
 `core.spdf`と`core.archive.ArchiveFiles`による小さな取得の例は`src/sopran/missions/ace/`（ACE）なので、並べて読むと分かりやすくなります。
+自分の解析で使うだけなら、SOPRANに手を入れずに同じ形のモジュールを書いて登録できます（[収録していないデータを使う](../guide/custom-sources.md)）。
 
 ## 1. 登録する
 

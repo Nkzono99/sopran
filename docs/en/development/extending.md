@@ -3,6 +3,7 @@
 How to make a new mission's or body's data available through `spn.<name>`, `view.<name>`, and `spn.load("<name>...")`.
 For an example with the full set of exploration methods (`info()`, `guide()`, `schema()`, `plan()`, `example()`), read `src/sopran/missions/artemis/` (ARTEMIS);
 for a small retrieval through `core.spdf` and `core.archive.ArchiveFiles`, read `src/sopran/missions/ace/` (ACE). Reading them alongside this page helps.
+For use in your own analysis only, write a module of the same shape and register it without changing SOPRAN ([Using Data SOPRAN Does Not Ship](../guide/custom-sources.md)).
 
 ## 1. Register
 
