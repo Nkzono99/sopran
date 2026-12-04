@@ -378,7 +378,8 @@ def _direction_statistics(vectors: FloatArray) -> dict[str, Any]:
 
 
 def _utc(value: Any) -> pd.Timestamp:
-    return pd.Timestamp(value).tz_localize("UTC")
+    timestamp: pd.Timestamp = pd.Timestamp(value)
+    return timestamp.tz_localize("UTC")
 
 
 def _single_value(values: Any) -> object:

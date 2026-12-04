@@ -176,6 +176,6 @@ disallow_untyped_defs = true
 no_implicit_optional = true
 
 [[tool.mypy.overrides]]
-module = ["cdflib", "pds4_tools.*", "pyshtools.*", "rasterio.*", "spiceypy", "zarr.*"]
+module = ["cdflib", "pds4_tools.*", "pyarrow.*", "pyshtools.*", "rasterio.*", "spiceypy", "zarr.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
