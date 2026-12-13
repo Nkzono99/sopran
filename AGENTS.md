@@ -5,36 +5,12 @@ APIの階層・型・単位でデータの意味を伝え、標準の入口か�
 元ファイルとnative観測ビンへの直接アクセスを保ち、重い数値処理は同梱のPyO3/Rust拡張へまとめて渡します。
 会話と報告は日本語で書きます。
 
-## 実装と記録の置き場所
+## 設計の基準と置き場所
 
-| 場所 | 責務 |
-|---|---|
-| `src/sopran/core/` | Store、config、Project/Case/View、データ型、pipeline、plotting、resampling |
-| `src/sopran/missions/` | KAGUYA・ARTEMIS・OMNIなどのreader・機器・product API |
-| `src/sopran/bodies/moon/` | DEM・shadow・SVMなどの月面product |
-| `src/sopran/frames/`, `src/sopran/maps/` | 座標・時刻変換、共通raster型 |
-| `src/sopran/experimental/` | 明示importで使うER・波動候補・mission用adapterの試作 |
-| `crates/sopran-native/` | `sopran._native` として呼ぶRust拡張 |
-| `tests/` | 合成データ・fixture中心の回帰テスト。`core/`、`missions/<mission>/`、`experimental/<分野>/`など、テスト対象ごとに配置 |
-| `scripts/hpc/` | スパコン用の環境構築・ジョブ雛形（京大Slurmは `scripts/hpc/kyoto/`） |
-| `docs/ja/`, `docs/en/` | 公開ドキュメント。構成と書き方は `docs/ja/development/documentation.md`、ナビゲーションは `mkdocs.yml` |
-| `working/`, `_handoff/` | Git管理外の個別研究・試行錯誤・生成物・進捗・ログ |
-
-個別研究のテーマ設定・文献調査・run単位の評価は `working/` に置き、公開docsのナビゲーションへ追加しません。
-全体ルールはこのファイル、再利用可能な仕様は `docs/`、一時的な進捗は `_handoff/` や解析出力のログに記録します。
-
-## APIと実装の境界
-
-- 日常の入口は `spn.kaguya` / `spn.artemis` / `spn.moon` / `spn.omni`。時刻・領域は `spn.view(...)`、永続的な研究条件は `Project` / `Case`、独立したStore/source設定は明示的なmissionオブジェクトで扱う。
-- mission・天体は各パッケージで `sopran.core.sources.register_source` に登録し、`View` が渡す時刻・文脈を既定値として持つ実体（`Kaguya.from_view` など）を返す。`core` から missions/bodies を実行時importしない。
-- プロセスの既定値は `spn.config.use(...)`、一時変更は `spn.config.using(...)`。設定は既存config/Project/View経由で解決し、Store生成でグローバル設定を変えたり、機器ごとに別のグローバル状態を作ったりしない。
-- 公開APIには返り値型・単位・座標系・時刻・ビン情報を付ける。外部ライブラリとの型境界を明確にし、`Any` の連鎖を避ける。
-- 加工データは既存product/cacheで取得・計算・保存・再読込する。入力と設定を区別できるキー、または明示保存を使い、異なる設定の結果を同じStore項目として再利用しない。
-- ファイル探索はStore/layout/provider経由とし、ローカル絶対パスをパッケージへ埋め込まない。欠損・ゼロ・未取得・校正・品質フラグを区別する。
-- Storeはrsyncで運べる形を保つ。manifest・catalogにはroot相対パスだけを書き、cacheのvariant IDは設定と入力の内容から作る（絶対パスや環境の一覧を混ぜない）。sopranが自動で作るcacheには`managed=True`を付け、shardの付属JSON（`*.sopran.json`）を正本とする。
-- 任意依存は利用する経路で読み込み、`import sopran` に全ミッションの依存を要求しない。依存・build・extrasは `pyproject.toml` を正とする。
-- 通常APIからexperimentalへ依存せず、試作を機器やルートへ再公開しない。試作にも型・単位・テストを付け、Storeキーを通常productと分ける。未確定点と正式化の条件は `src/sopran/experimental/README.md` で管理し、リリース前に棚卸しする。未公開APIの互換aliasやshimは作らない。
-- 可視化は既存plot APIを使い、軸とカラーに物理量・単位を示す。科学画像は実データから作り、NaNとゼロ、候補解と採択解を区別する。
+- 公開API、Store・cache、依存、Rust拡張、試作を変えるときは、先に `docs/ja/development/design.md` を読み、その規則に沿わせる（パッケージの構成の表もそこにある）。データ源の追加は `docs/ja/development/extending.md`、ドキュメントの構成と書き方は `docs/ja/development/documentation.md`。
+- design.md に無い規則: sopranが自動で作るcacheには `managed=True` を付ける（同期の既定の対象になる）。試作を通常の機器やルート（`spn.*`）へ再公開しない。
+- `tests/` はテスト対象ごと（`core/`、`missions/<mission>/`、`experimental/<分野>/`）に置く。
+- `working/` と `_handoff/` はGit管理外。個別研究のテーマ設定・文献調査・run単位の評価・生成物は `working/`、一時的な進捗は `_handoff/` や解析出力のログに置き、公開docsのナビゲーションへ追加しない。全体ルールはこのファイル、再利用可能な仕様は `docs/` に書く。
 
 ## データと実行中ジョブの保護
 
