@@ -7,10 +7,9 @@ description: SOPRANのPyO3/Rust backendの移植、高速化、数値等価性�
 
 ## 境界と参照先
 
-パスはリポジトリルートからの相対パスです。
 build設定は`pyproject.toml`の`tool.maturin`と`crates/sopran-native/Cargo.toml`、
 Pythonの拡張名は`sopran._native`。配布行列は`.github/workflows/publish.yml`を確認する。
-ERの設計経緯は`working/kaguya-er-fit-review/library-docs-archive/`にあるが、
+ERの設計経緯は`working/kaguya-er-fit-review/library-docs-archive/`にあるが（Git管理外で、cloneによっては無い）、
 過去の計測値・未移植経路の記述は`src/sopran/experimental/`の現行コードと照合する。
 
 - 公開API、機器の補正仕様、モデル選択方針と、重い計算kernelの責務を分ける。
@@ -42,7 +41,7 @@ ERの設計経緯は`working/kaguya-er-fit-review/library-docs-archive/`にあ�
 
 使用するvenvを有効化したリポジトリルートでの例:
 
-```powershell
+```sh
 cargo test -p sopran-native
 cargo fmt --all --check
 python -m maturin develop --release
