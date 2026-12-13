@@ -7,7 +7,6 @@ description: SOPRANのPyO3/Rust backendの移植、高速化、数値等価性�
 
 ## 境界と参照先
 
-パスはリポジトリルートからの相対パスです。
 build設定は`pyproject.toml`の`tool.maturin`と`crates/sopran-native/Cargo.toml`、
 Pythonの拡張名は`sopran._native`。配布行列は`.github/workflows/publish.yml`を確認する。
 ERの設計経緯は`working/kaguya-er-fit-review/library-docs-archive/`にあるが（Git管理外で、cloneによっては無い）、

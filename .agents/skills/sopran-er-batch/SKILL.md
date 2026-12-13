@@ -7,8 +7,6 @@ description: SOPRANの電子反射法（ER）のfit、実データ評価、可�
 
 ## 調査する場所
 
-パスはリポジトリルートからの相対パスです。必要なものだけ読む。
-
 - 試作APIと制約: `docs/ja/experimental/er.md`、`er-models.md`、`er-batch.md`、
   `src/sopran/experimental/electron_reflection/`。
 - 機器データからの構成: `src/sopran/experimental/kaguya/er.py`。
@@ -39,9 +37,8 @@ description: SOPRANの電子反射法（ER）のfit、実データ評価、可�
   mirror/electrostaticの競合を含む少数ケースで数値と図を比較する。
 - 全期間へ拡張する前に適切な小単位でwall timeと失敗率を測る。
   総観測数、候補窓数、fit実行数、採択数、除外理由を別々に集計する。
-- 再開前にプロセスと出力先、runnerが照合する設定・入力・コードhashを確認する。
-  別設定は新しいrunへ出力する。warm-startは時系列の切れ目や条件変更での扱いと、
-  cold-startとの比較で解の品質が保たれるか確認する。
+- 再開・停止・設定の違うrunの扱いは、AGENTS.mdの「データと実行中ジョブの保護」に従う。
+  warm-startは時系列の切れ目や条件変更での扱いと、cold-startとの比較で解の品質が保たれるか確認する。
 - 進捗は日別状態、成功/失敗数、処理時間、更新時刻とログで報告する。
   未取得ファイルと公開元自体の欠損、未処理とfit失敗を区別する。
 

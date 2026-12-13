@@ -3,14 +3,7 @@
 SOPRANは衛星データの取得・保存・解析・可視化を提供するPythonパッケージです。
 APIの階層・型・単位でデータの意味を伝え、標準の入口から可視化まで進める設計にします。
 元ファイルとnative観測ビンへの直接アクセスを保ち、重い数値処理は同梱のPyO3/Rust拡張へまとめて渡します。
-仕様・既定値は現行コードとテストで確認してください。
-
-## 判断と文章
-
-- 結論・根拠・次の行動を、肯定形で直接書く。否定は誤解の訂正や具体的な制約に絞る。判断に影響する数値・前提・不確かさは該当する説明に添え、一般的な留保は繰り返さない。
-- 観測事実と作業仮説を区別する。証拠の強さと検証コストから有力な仮説を選んで検証に集中し、低優先度の候補は保留する。反証や判断を変える新しい証拠が得られたら見直す。
-- 結果は「現時点で何を採用し、次に何を調べるか」まで示し、許可された可逆的な作業はその判断に沿って進める。
-- 会話・日本語文書は日本語、`docs/en/` は英語で書く（`docs/ja/` と同じパスの対訳）。API名・外部仕様名は原名を保つ。数式は `$...$` / `$$...$$`、画像はMarkdownで埋め込む。
+会話と報告は日本語で書きます。
 
 ## 実装と記録の置き場所
 
@@ -53,10 +46,9 @@ APIの階層・型・単位でデータの意味を伝え、標準の入口か�
 
 ## 変更と検証
 
-- 編集前後に `git status --short` を確認し、既存の未コミット変更を保全する。無関係な整形・refactorを混ぜない。
-- API・解析仕様を変えたら関連ドキュメントとテストを更新する。commit・merge・push・リリースは依頼された場合だけ行う。
+- commit・merge・push・リリースは依頼された場合だけ行う。既存の未コミット変更は保全する。
+- API・解析仕様を変えたら、テストと `docs/ja/`・`docs/en/` の両方（同じパスの対訳）を更新する。
 - 対象環境のPythonを使う。Windowsの既存venvは `.venv/Scripts/python.exe`。依存は必要なextrasだけ導入し、共有環境・実行中ジョブへの影響を先に確認する。
-- 狭い変更は関連テスト、広い回帰確認はCI相当の環境で行う。IDL実行環境を前提にせず、合成データ・参照仕様・既存実データで比較する。報告では実行済みと未実行の検証、実データの対象範囲を区別する。
 
 リポジトリルートから、有効化した対象venvの `python` で実行します。
 
@@ -69,13 +61,9 @@ APIの階層・型・単位でデータの意味を伝え、標準の入口か�
 | docs変更 | `python -m mkdocs build` |
 | 外部配布元への接続 | `python -m pytest -m network` / `sopran-env-check --sources`（通常のテストは通信しない。通信するテストには`@pytest.mark.network`） |
 
-CIの依存セット・手順は `.github/workflows/ci.yml`、docsとwheel配布は同ディレクトリの `docs.yml` / `publish.yml` を確認します。
-上の表は `docs/ja/development/setup.md` と `docs/en/development/setup.md` にも載せているので、コマンドを変えたら3か所を揃えます。
+環境の作り方、テストの方針、CIの内容は `docs/ja/development/setup.md` にあります（上の表の元もそこ）。
 
 ## 作業に応じて読むskill
 
-該当する作業のときに読みます。通常の小さな変更には要りません。
-
 - ER解析・長時間バッチ: [.agents/skills/sopran-er-batch/SKILL.md](.agents/skills/sopran-er-batch/SKILL.md)
 - Rust backend・性能検証: [.agents/skills/sopran-native/SKILL.md](.agents/skills/sopran-native/SKILL.md)
-- 日本語文書の作成・推敲: skill `natural-japanese` が使える環境ではそれを読む（このリポジトリには含めていない）。
