@@ -42,9 +42,15 @@ _BASE = "https://spdf.gsfc.nasa.gov/pub/data/wind/"
 _DOCS = public_doc_urls("data/wind/")
 _LANGUAGES = ("ja", "en")
 _XYZ = ("time", "component")
-WindDataset = Literal["wi_k0_swe", "wi_h0_mfi"]
-_DIRECTORIES: dict[str, str] = {"wi_k0_swe": "swe/swe_k0", "wi_h0_mfi": "mfi/mfi_h0"}
+WindDataset = Literal["wi_k0_swe", "wi_h0_mfi", "wi_pm_3dp", "wi_elm2_3dp"]
+_DIRECTORIES: dict[str, str] = {
+    "wi_k0_swe": "swe/swe_k0",
+    "wi_h0_mfi": "mfi/mfi_h0",
+    "wi_pm_3dp": "3dp/3dp_pm",
+    "wi_elm2_3dp": "3dp/3dp_elm2",
+}
 #: First day of each dataset in the SPDF archive (first file of the 1994 directory).
+#: Datasets without an entry rely on the archive listing alone (``not_in_archive``).
 _COVERAGE_START: dict[str, str] = {"wi_k0_swe": "1994-11-01", "wi_h0_mfi": "1994-11-13"}
 #: ``Delta_time`` (half the collection interval, ms) above its VALIDMAX is a fill value.
 _DELTA_TIME_VALIDMAX_MS = 300000.0
@@ -91,8 +97,69 @@ _FIELD = VariableSchema(
     time_reference="interval_center",
     integration_seconds=60.0,
 )
+
+
+# 3DP master CDFs (wi_pm_3dp, wi_elm2_3dp): Epoch is "Time, Centered"; the PM ion moments
+# are computed on board at spin resolution and VALID is 1 for good data (0 bad); the ELM2
+# electron moments come from EESA Low with VALID 1 for OK.
+def _threedp(
+    name: str, dims: tuple[str, ...], units: str, description: str, frame: str | None = None
+) -> VariableSchema:
+    return VariableSchema(
+        name,
+        dims,
+        units,
+        frame=frame,
+        description=description,
+        time_scale="UTC",
+        time_reference="interval_center",
+        quality="data_quality",
+    )
+
+
+_PM_VARIABLES = (
+    ("proton_density", ("time",), "cm^-3", "3DP PESA Low proton density.", None, "P_DENS"),
+    ("proton_velocity", _XYZ, "km/s", "3DP PESA Low proton velocity.", "GSE", "P_VELS"),
+    ("proton_temperature", ("time",), "eV", "3DP PESA Low proton temperature.", None, "P_TEMP"),
+    ("alpha_density", ("time",), "cm^-3", "3DP PESA Low alpha density.", None, "A_DENS"),
+    ("alpha_velocity", _XYZ, "km/s", "3DP PESA Low alpha velocity.", "GSE", "A_VELS"),
+    ("alpha_temperature", ("time",), "eV", "3DP PESA Low alpha temperature.", None, "A_TEMP"),
+)
+_ELM2_VARIABLES = (
+    (
+        "spacecraft_potential",
+        ("time",),
+        "V",
+        "Spacecraft potential estimated from EESA Low electrons only.",
+        None,
+        "SC_POT",
+    ),
+    ("electron_density", ("time",), "cm^-3", "3DP EESA Low electron density.", None, "DENSITY"),
+    ("electron_velocity", _XYZ, "km/s", "3DP EESA Low electron bulk velocity.", "GSE", "VELOCITY"),
+    (
+        "electron_temperature",
+        ("time",),
+        "eV",
+        "3DP EESA Low average electron temperature.",
+        None,
+        "AVGTEMP",
+    ),
+    (
+        "electron_thermal_speed",
+        ("time",),
+        "km/s",
+        "3DP EESA Low electron most probable speed.",
+        None,
+        "VTHERMAL",
+    ),
+)
+_PM_SCHEMAS = {item[0]: _threedp(*item[:5]) for item in _PM_VARIABLES}
+_ELM2_SCHEMAS = {item[0]: _threedp(*item[:5]) for item in _ELM2_VARIABLES}
+
 WIND_SWE_SCHEMA = InstrumentSchema("wind", "swe", (_DENSITY, _VELOCITY, _THERMAL_SPEED))
 WIND_MFI_SCHEMA = InstrumentSchema("wind", "mfi", (_FIELD,))
+WIND_PM_SCHEMA = InstrumentSchema("wind", "pm", tuple(_PM_SCHEMAS.values()))
+WIND_ELM2_SCHEMA = InstrumentSchema("wind", "elm2", tuple(_ELM2_SCHEMAS.values()))
 
 _GUIDE = {
     "ja": """# Wind SWE・MFI
@@ -104,6 +171,11 @@ Windの太陽風速度・陽子密度・熱速度（SWEのkey parameter、`WI_K0
   `QF_Np`・`QF_V`・`QF_Vth`（0が良好、2と130は要注意）。時刻は収集区間の中心で、
   区間の長さは`integration_time`座標（秒、配布元の`Delta_time`の2倍）です。
 - `mfi.magnetic_field`：1分平均（GSE、nT）。時刻は1分区間の中心です。
+- `pm.proton_density`、`proton_velocity`、`proton_temperature`、`alpha_*`：3DP PESA Lowの
+  スピン分解能のイオンモーメント（`WI_PM_3DP`、温度はeV）。
+- `elm2.spacecraft_potential`、`electron_density`、`electron_velocity`、`electron_temperature`、
+  `electron_thermal_speed`：3DP EESA Lowの電子モーメントと衛星電位（`WI_ELM2_3DP`）。
+  3DPの`data_quality`座標は`VALID`で、**1が良好**（SWEとは逆）です。
 
 `plan()`で読むファイルとStoreでの状態を確認でき、`load(missing="warn")`で無い日と
 その理由（未取得・配布元に無い・観測期間外・記録なし）を通知します。
@@ -121,6 +193,12 @@ NASA SPDF CDF files at the spacecraft observation times.
   Times mark the center of the collection interval, whose length is the `integration_time`
   coordinate (seconds, twice the provider's `Delta_time`).
 - `mfi.magnetic_field`: one-minute means (GSE, nT) time-tagged at the center of the minute.
+- `pm.proton_density`, `proton_velocity`, `proton_temperature`, `alpha_*`: 3DP PESA Low ion
+  moments at spin resolution (`WI_PM_3DP`, temperatures in eV).
+- `elm2.spacecraft_potential`, `electron_density`, `electron_velocity`,
+  `electron_temperature`, `electron_thermal_speed`: 3DP EESA Low electron moments and the
+  spacecraft potential (`WI_ELM2_3DP`). For 3DP the `data_quality` coordinate is `VALID`,
+  where **1 is good** (the opposite of SWE).
 
 `plan()` lists the files a load reads and their state in the Store; `load(missing="warn")`
 reports days without data and why (not downloaded, not in the archive, outside the coverage,
@@ -193,14 +271,13 @@ class WindVariable:
                 f"time: {schema.time_label()}",
                 f"quality: {self.quality_name or 'none'}",
                 f"source: NASA SPDF {self.dataset.upper()} variable {self.cdf_name}",
-                f"coverage: from {_COVERAGE_START[self.dataset]}",
+                f"coverage: {_coverage_label(self.dataset)}",
             ),
         )
 
     def guide(self, *, language: str = "ja") -> GuidePage:
-        return (self.mission.mfi if self.instrument == "mfi" else self.mission.swe).guide(
-            language=language
-        )
+        instrument: _WindInstrument = getattr(self.mission, self.instrument)
+        return instrument.guide(language=language)
 
     def example(self) -> GuidePage:
         return _example_page(
@@ -432,6 +509,51 @@ class WindMfi(_WindInstrument):
         self.magnetic_field = WindVariable(mission, "mfi", _FIELD, "wi_h0_mfi", "BGSE")
 
 
+class WindPm(_WindInstrument):
+    """3DP PESA Low proton and alpha moments computed on board (``WI_PM_3DP``)."""
+
+    name = "pm"
+    title = "Wind 3DP PM"
+    schema_definition = WIND_PM_SCHEMA
+
+    def __init__(self, mission: Wind) -> None:
+        super().__init__(mission)
+        for name, *_rest, cdf_name in _PM_VARIABLES:
+            variable = WindVariable(
+                mission, "pm", _PM_SCHEMAS[name], "wi_pm_3dp", cdf_name, "VALID"
+            )
+            setattr(self, name, variable)
+
+    proton_density: WindVariable
+    proton_velocity: WindVariable
+    proton_temperature: WindVariable
+    alpha_density: WindVariable
+    alpha_velocity: WindVariable
+    alpha_temperature: WindVariable
+
+
+class WindElm2(_WindInstrument):
+    """3DP EESA Low electron moments and spacecraft potential (``WI_ELM2_3DP``)."""
+
+    name = "elm2"
+    title = "Wind 3DP ELM2"
+    schema_definition = WIND_ELM2_SCHEMA
+
+    def __init__(self, mission: Wind) -> None:
+        super().__init__(mission)
+        for name, *_rest, cdf_name in _ELM2_VARIABLES:
+            variable = WindVariable(
+                mission, "elm2", _ELM2_SCHEMAS[name], "wi_elm2_3dp", cdf_name, "VALID"
+            )
+            setattr(self, name, variable)
+
+    spacecraft_potential: WindVariable
+    electron_density: WindVariable
+    electron_velocity: WindVariable
+    electron_temperature: WindVariable
+    electron_thermal_speed: WindVariable
+
+
 class Wind:
     """SWE plasma and MFI field on the spacecraft's original observation times."""
 
@@ -447,6 +569,8 @@ class Wind:
         self.time = time
         self.swe = WindSwe(self)
         self.mfi = WindMfi(self)
+        self.pm = WindPm(self)
+        self.elm2 = WindElm2(self)
 
     @classmethod
     def from_view(cls, view: View) -> Wind:
@@ -462,6 +586,8 @@ class Wind:
             lines=(
                 "swe: SWE key-parameter proton moments (WI_K0_SWE)",
                 "mfi: MFI one-minute magnetic field (WI_H0_MFI)",
+                "pm: 3DP PESA Low proton and alpha moments (WI_PM_3DP)",
+                "elm2: 3DP EESA Low electron moments and spacecraft potential (WI_ELM2_3DP)",
                 "source: NASA SPDF daily CDF files",
             ),
         )
@@ -486,7 +612,7 @@ field.plot()
     def endpoints(self) -> dict[str, WindVariable]:
         return {
             f"{instrument.name}.{name}": endpoint
-            for instrument in (self.swe, self.mfi)
+            for instrument in (self.swe, self.mfi, self.pm, self.elm2)
             for name, endpoint in instrument.variables().items()
         }
 
@@ -509,7 +635,9 @@ def _coverage(
 ) -> tuple[TimeRange | None, tuple[MissingUnit, ...]]:
     """Part of ``selected`` inside the dataset's coverage and the days before it."""
 
-    first = _COVERAGE_START[dataset]
+    first = _COVERAGE_START.get(dataset)
+    if first is None:
+        return selected, ()
     start = day(first).start
     outside = tuple(
         MissingUnit(day(label), "outside_coverage", detail=f"{dataset.upper()} starts {first}")
@@ -519,6 +647,11 @@ def _coverage(
     if selected.stop <= start:
         return None, outside
     return (selected if selected.start >= start else TimeRange(start, selected.stop)), outside
+
+
+def _coverage_label(dataset: str) -> str:
+    first = _COVERAGE_START.get(dataset)
+    return f"from {first}" if first is not None else "see plan()"
 
 
 def _unavailable(
@@ -558,4 +691,15 @@ def _no_records(
     return MissingUnit(TimeRange(start, stop), "no_records", f"{directory}/{label[:4]}/{path.name}")
 
 
-__all__ = ["WIND_MFI_SCHEMA", "WIND_SWE_SCHEMA", "Wind", "WindMfi", "WindSwe", "WindVariable"]
+__all__ = [
+    "WIND_ELM2_SCHEMA",
+    "WIND_MFI_SCHEMA",
+    "WIND_PM_SCHEMA",
+    "WIND_SWE_SCHEMA",
+    "Wind",
+    "WindElm2",
+    "WindMfi",
+    "WindPm",
+    "WindSwe",
+    "WindVariable",
+]

@@ -14,7 +14,7 @@ SOPRANで扱えるデータ源と、それぞれで実装済みの機能をま�
 | [Lunar Prospector](lunar-prospector.md) | `spn.lunar_prospector` | ○ PDS PPI | ○ | — | 元ファイルのみ | — |
 | [Blue Ghost 1 LMS](blue-ghost.md) | `spn.blue_ghost.lms` | ○ PDS PPI | ○ | 配布元の校正済み磁場・電場 | 元ファイルのみ | — |
 | [Chandrayaan-1 SARA・M³](chandrayaan1.md) | `spn.chandrayaan1` | ESA PSA・NASA PDS | ○ | EDR計数、反射率 | 元ファイルのみ | — |
-| [Wind](wind.md) | `spn.wind` | SPDF | ○ | SWE太陽風、MFI磁場 | 元ファイルのみ | — |
+| [Wind](wind.md) | `spn.wind` | SPDF | ○ | SWE太陽風、MFI磁場、3DPイオン・電子モーメント、衛星電位 | 元ファイルのみ | — |
 | [ACE](ace.md) | `spn.ace` | SPDF | ○ | MAG磁場、SWEPAM太陽風 | 元ファイルのみ | — |
 | [DSCOVR](dscovr.md) | `spn.dscovr` | SPDF | ○ | MAG磁場、Faraday Cup太陽風、月の位置 | 元ファイルのみ | — |
 | [Geotail](geotail.md) | `spn.geotail` | SPDF | ○ | MGF磁場、CPIの太陽風・磁気圏プラズマ | 元ファイルのみ | — |
