@@ -101,7 +101,7 @@ Storeのキーを通常のプロダクトと分けます。未公開APIの互換
 | 場所 | 役割 |
 |---|---|
 | `src/sopran/core/` | Store、設定、Project・Case・View、データ型、Pipeline、作図、時刻合わせ |
-| `src/sopran/missions/` | KAGUYA・ARTEMIS・Lunar Prospector・OMNI・ACE・Wind・Chandrayaan-1・Chandrayaan-3・Blue Ghost 1・Apollo・LADEE・IM-1の読み込み、機器、プロダクトのAPI |
+| `src/sopran/missions/` | KAGUYA・ARTEMIS・Lunar Prospector・OMNI・ACE・Wind・DSCOVR・Geotail・Chandrayaan-1・Chandrayaan-3・Blue Ghost 1・Apollo・LADEE・IM-1の読み込み、機器、プロダクトのAPI |
 | `src/sopran/bodies/moon/` | DEM・影・SVMなどの月面のプロダクト |
 | `src/sopran/frames/`、`src/sopran/maps/` | 座標・時刻の変換、地図の共通の型 |
 | `src/sopran/experimental/` | 明示的にimportする試作 |

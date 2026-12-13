@@ -156,6 +156,57 @@ aliases, and description.
 | radial_proton_temperature | time | K |  |  | UTC, interval_start, 64 s |  |  | SWEPAM radial component of the proton temperature. |
 | spacecraft_position | time, component | km |  | GSE | UTC, interval_start, 64 s |  |  | ACE position relative to Earth's center at the SWEPAM observation time. |
 
+## dscovr / mag
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | GSE | UTC, interval_center, 1 s | data_quality |  | MAG 1-second mean magnetic field vector. |
+| magnetic_field_magnitude | time | nT |  |  | UTC, interval_center, 1 s | data_quality |  | MAG 1-second mean field magnitude. |
+| magnetic_field_rtn | time, component | nT |  | RTN | UTC, interval_center, 1 s | data_quality |  | MAG 1-second mean magnetic field vector. |
+
+## dscovr / fc
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| proton_density | time | cm^-3 |  |  | UTC, interval_center, 60 s | data_quality |  | Faraday cup solar wind proton density. |
+| velocity | time, component | km/s |  | GSE | UTC, interval_center, 60 s | data_quality |  | Faraday cup solar wind proton velocity. |
+| thermal_speed | time | km/s |  |  | UTC, interval_center, 60 s | data_quality |  | Most probable proton thermal speed, roughly perpendicular to the Sun direction. |
+| proton_temperature | time | K |  |  | UTC, interval_center, 60 s | data_quality |  | Proton temperature from the same thermal width as thermal_speed. |
+
+## dscovr / orbit
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| spacecraft_position | time, component | km |  | GSE | UTC, instant |  |  | Predicted DSCOVR position relative to Earth's center. |
+| moon_position | time, component | km |  | GSE | UTC, instant |  |  | Moon position relative to Earth's center. |
+
+## geotail / mgf
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | GSE | UTC, 3 s |  |  | MGF 3-second magnetic field (Bz offset not removed). |
+| magnetic_field_gsm | time, component | nT |  | GSM | UTC, 3 s |  |  | MGF 3-second magnetic field (Bz offset not removed). |
+| spacecraft_position | time, component | Re |  | GSE | UTC, 3 s |  |  | Geotail position relative to Earth's center. |
+| spacecraft_position_gsm | time, component | Re |  | GSM | UTC, 3 s |  |  | Geotail position relative to Earth's center. |
+
+## geotail / swa
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ion_density | time | cm^-3 |  |  | UTC, interval_center, 48 s |  |  | SWA ion number density (protons, no helium). |
+| velocity | time, component | km/s |  | GSE | UTC, interval_center, 48 s |  |  | SWA ion bulk flow velocity (protons in the solar wind). |
+| ion_temperature | time | K |  |  | UTC, interval_center, 48 s |  |  | SWA ion average kinetic temperature. |
+
+## geotail / hpa
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ion_density | time | cm^-3 |  |  | UTC, interval_center, 72 s |  |  | HPA hot plasma ion number density. |
+| ion_velocity | time, component | km/s |  | GSE | UTC, interval_center, 72 s |  |  | HPA hot plasma ion bulk flow velocity. |
+| ion_temperature | time | K |  |  | UTC, interval_center, 72 s |  |  | HPA hot plasma ion kinetic temperature. |
+| electron_density | time | cm^-3 |  |  | UTC, interval_center, 72 s |  |  | HPA hot plasma electron number density. |
+| electron_temperature | time | K |  |  | UTC, interval_center, 72 s |  |  | HPA hot plasma electron kinetic temperature. |
+
 ## im1 / rolses
 
 | name | dims | units | dtype | frame | time | quality | aliases | description |

@@ -17,6 +17,16 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
     )
     from sopran.missions.blue_ghost.mission import LMS_SCHEMA
     from sopran.missions.chandrayaan1.sara import CENA_SCHEMA, SWIM_SCHEMA
+    from sopran.missions.dscovr.mission import (
+        DSCOVR_FC_SCHEMA,
+        DSCOVR_MAG_SCHEMA,
+        DSCOVR_ORBIT_SCHEMA,
+    )
+    from sopran.missions.geotail.mission import (
+        GEOTAIL_HPA_SCHEMA,
+        GEOTAIL_MGF_SCHEMA,
+        GEOTAIL_SWA_SCHEMA,
+    )
     from sopran.missions.im1 import ROLSES_SCHEMA
     from sopran.missions.kaguya.schema import (
         KAGUYA_ESA1_SCHEMA,
@@ -48,6 +58,12 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         WIND_SWE_SCHEMA,
         ACE_MAG_SCHEMA,
         ACE_SWEPAM_SCHEMA,
+        DSCOVR_MAG_SCHEMA,
+        DSCOVR_FC_SCHEMA,
+        DSCOVR_ORBIT_SCHEMA,
+        GEOTAIL_MGF_SCHEMA,
+        GEOTAIL_SWA_SCHEMA,
+        GEOTAIL_HPA_SCHEMA,
         ROLSES_SCHEMA,
         LMS_SCHEMA,
         SWIM_SCHEMA,

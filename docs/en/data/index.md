@@ -16,6 +16,8 @@ Each data page describes variable dimensions, units, and frames, where the data 
 | [Chandrayaan-1 SARA and M³](chandrayaan1.md) | `spn.chandrayaan1` | ESA PSA and NASA PDS | Yes | EDR counts, reflectance | Source files only | — |
 | [Wind](wind.md) | `spn.wind` | SPDF | Yes | SWE solar wind, MFI field | Source files only | — |
 | [ACE](ace.md) | `spn.ace` | SPDF | Yes | MAG field and SWEPAM plasma | Source files only | — |
+| [DSCOVR](dscovr.md) | `spn.dscovr` | SPDF | Yes | MAG field, Faraday Cup solar wind, Moon position | Source files only | — |
+| [Geotail](geotail.md) | `spn.geotail` | SPDF | Yes | MGF field, CPI solar wind and magnetospheric plasma | Source files only | — |
 | [LADEE, Apollo and IM-1](lunar-observations.md) | `spn.ladee`, `spn.apollo`, `spn.im1` | NASA PDS | Yes | Calibrated tables and spectra | Source files only | — |
 | [Chandrayaan-3 RAMBHA-LP](lunar-observations.md) | `spn.chandrayaan3.rambha_lp` | Manual from PRADAN | PDS4 tables | Archive values | — | — |
 | [OMNI](omni.md) | `spn.omni` | Yes, SPDF | Yes | Matching to observation times | Source files only | — |

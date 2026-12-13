@@ -162,6 +162,8 @@ nav:
       - Chandrayaan-1: data/chandrayaan1.md
       - Wind: data/wind.md
       - ACE: data/ace.md
+      - DSCOVR: data/dscovr.md
+      - Geotail: data/geotail.md
       - LADEEと月面着陸機: data/lunar-observations.md
       - OMNI: data/omni.md
       - 月面:
