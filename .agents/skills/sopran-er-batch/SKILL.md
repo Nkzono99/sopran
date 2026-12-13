@@ -13,10 +13,13 @@ description: SOPRANの電子反射法（ER）のfit、実データ評価、可�
   `src/sopran/experimental/electron_reflection/`。
 - 機器データからの構成: `src/sopran/experimental/kaguya/er.py`。
   通常の`Kaguya`からは再公開しない。明示的な`KaguyaErInstrument`を使う。
+- 全期間バッチ: `python -m sopran.experimental.kaguya.er_batch`（`src/sopran/experimental/kaguya/er_batch.py`）。
+  手順は`er-batch.md`。実行の固定は`run.json`、進捗は`status`サブコマンド、京大Slurmの雛形は`scripts/hpc/kyoto/`。
 - 旧数式解説・評価・文献調査: `working/kaguya-er-fit-review/library-docs-archive/`。
 - ローカル実験: `working/kaguya-er-fit-review/`。指定されたrunのREADME、
   binding、summary、input audit、ログと、その生成scriptを対応付ける。
   最新という名前や画像の見た目だけで実行中・採択済みと判断しない。
+  `working/`はGit管理外で、cloneによっては無い。無ければ公開docsと現行コードで確かめる。
 
 ## モデルを変える前に
 
