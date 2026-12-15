@@ -124,6 +124,32 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | position | time, component | km |  | SSE | UTC, instant |  |  | THEMIS state position relative to the Moon centre in SSE coordinates. |
 
+## themis / fgm
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | GSE | UTC, 3 s |  | b, fgm | FGM spin-resolution (~3 s, FGS) magnetic field vector in GSE (all qualities). |
+| magnetic_field_gsm | time, component | nT |  | GSM | UTC, 3 s |  | b_gsm | FGM spin-resolution (~3 s, FGS) magnetic field vector in GSM (all qualities). |
+
+## themis / esa
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ion_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |  |  | UTC, interval_center |  | ion_eflux, esa | ESA ion differential energy flux; the energy table is the per-record (time, energy_bin) coordinate 'energy' in eV. |
+| electron_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |  |  | UTC, interval_center |  | electron_eflux | ESA electron differential energy flux; the energy table is the per-record (time, energy_bin) coordinate 'energy' in eV. |
+| ion_density | time | cm^-3 |  |  | UTC, interval_center | data_quality |  | ESA ground-processed ion density moment. |
+| ion_velocity | time, component | km/s |  | GSE | UTC, interval_center | data_quality | ion_bulk_velocity | ESA ground-processed ion bulk velocity moment in GSE. |
+| electron_density | time | cm^-3 |  |  | UTC, interval_center | data_quality |  | ESA ground-processed electron density moment. |
+| ion_data_quality | time | 1 |  |  | UTC, interval_center |  |  | Native ESA ion moment quality flags (0 is good; missing flags are NaN). |
+| electron_data_quality | time | 1 |  |  | UTC, interval_center |  |  | Native ESA electron moment quality flags (0 is good; missing flags are NaN). |
+
+## themis / state
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| position | time, component | km |  | GSE | UTC, instant |  | pos | THEMIS state position relative to the Earth centre in GSE coordinates. |
+| position_gsm | time, component | km |  | GSM | UTC, instant |  | pos_gsm | THEMIS state position relative to the Earth centre in GSM coordinates. |
+
 ## wind / mfi
 
 | name | dims | units | dtype | frame | time | quality | aliases | description |

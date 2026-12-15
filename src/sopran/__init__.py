@@ -82,6 +82,7 @@ from sopran.missions.kaguya import Kaguya
 from sopran.missions.ladee import Ladee
 from sopran.missions.lunar_prospector import LunarProspector
 from sopran.missions.omni import Omni
+from sopran.missions.themis import Themis
 from sopran.missions.wind import Wind
 
 from . import config as config
@@ -91,6 +92,7 @@ if TYPE_CHECKING:
 
     ace: Ace
     artemis: Artemis
+    themis: Themis
     apollo: Apollo
     blue_ghost: BlueGhost
     chandrayaan1: Chandrayaan1
@@ -146,6 +148,7 @@ __all__ = [
     "Chandrayaan1",
     "Chandrayaan3",
     "Artemis",
+    "Themis",
     "Apollo",
     "BackendError",
     "ConfigError",
@@ -162,6 +165,7 @@ __all__ = [
     "InstrumentSchema",
     "Kaguya",
     "artemis",
+    "themis",
     "apollo",
     "blue_ghost",
     "chandrayaan1",
