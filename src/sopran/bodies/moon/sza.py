@@ -188,7 +188,7 @@ def normalize_vector(vector: np.ndarray) -> np.ndarray:
     norm = float(np.linalg.norm(vector))
     if not np.isfinite(norm) or norm == 0.0:
         raise ValueError("sun_vector must be finite and non-zero")
-    return vector / norm
+    return np.asarray(vector / norm)
 
 
 def _time_to_utc_string(value: Any) -> str:
