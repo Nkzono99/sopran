@@ -138,6 +138,28 @@
 | velocity | time, component | km/s |  | GSE | UTC, interval_center | data_quality |  | SWE solar wind velocity. |
 | thermal_speed | time | km/s |  |  | UTC, interval_center | data_quality |  | SWE most probable proton thermal speed. |
 
+## maven / mag
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | MSO | UTC |  |  | MAG outboard magnetic field, 1-s samples in Sun-State (MSO) coordinates. |
+| position | time, component | km |  | MSO | UTC |  |  | Spacecraft position from Mars in Sun-State (MSO) coordinates (MAG files). |
+
+## maven / swia
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ion_density | time | cm^-3 |  |  | UTC, interval_start | data_quality |  | SWIA onboard ion density, computed assuming all ions are protons. |
+| ion_velocity | time, component | km/s |  | MSO | UTC, interval_start | data_quality |  | SWIA onboard ion bulk velocity. |
+| ion_temperature | time, component | eV |  | MSO | UTC, interval_start | data_quality |  | SWIA onboard ion temperature along the MSO axes. |
+| ion_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |  |  | UTC, interval_start |  |  | SWIA onboard survey ion differential energy flux; the energy table is the (time, energy_bin) coordinate 'energy' in eV. |
+
+## maven / swea
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| electron_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |  |  | UTC, interval_center | data_quality |  | SWEA survey electron differential energy flux; the energy table is the (time, energy_bin) coordinate 'energy' in eV. |
+
 ## ace / mag
 
 | name | dims | units | dtype | frame | time | quality | aliases | description |

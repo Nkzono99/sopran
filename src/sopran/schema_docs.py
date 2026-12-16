@@ -29,6 +29,11 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         KAGUYA_ORBIT_SCHEMA,
     )
     from sopran.missions.lunar_prospector import LP_ER_SCHEMA, LP_MAG_SCHEMA
+    from sopran.missions.maven.mission import (
+        MAVEN_MAG_SCHEMA,
+        MAVEN_SWEA_SCHEMA,
+        MAVEN_SWIA_SCHEMA,
+    )
     from sopran.missions.omni.hro import OMNI_HRO_SCHEMA
     from sopran.missions.wind.mission import WIND_MFI_SCHEMA, WIND_SWE_SCHEMA
 
@@ -46,6 +51,9 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         ARTEMIS_STATE_SCHEMA,
         WIND_MFI_SCHEMA,
         WIND_SWE_SCHEMA,
+        MAVEN_MAG_SCHEMA,
+        MAVEN_SWIA_SCHEMA,
+        MAVEN_SWEA_SCHEMA,
         ACE_MAG_SCHEMA,
         ACE_SWEPAM_SCHEMA,
         ROLSES_SCHEMA,
