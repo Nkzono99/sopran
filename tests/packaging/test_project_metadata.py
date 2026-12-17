@@ -65,6 +65,7 @@ def test_extras_list_only_packages_that_sopran_imports() -> None:
         "kaguya",
         "moon",
         "pds",
+        "psp",
         "viz",
         "wind",
     }

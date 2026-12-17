@@ -82,6 +82,7 @@ from sopran.missions.kaguya import Kaguya
 from sopran.missions.ladee import Ladee
 from sopran.missions.lunar_prospector import LunarProspector
 from sopran.missions.omni import Omni
+from sopran.missions.psp import Psp
 from sopran.missions.wind import Wind
 
 from . import config as config
@@ -101,6 +102,7 @@ if TYPE_CHECKING:
     lunar_prospector: LunarProspector
     moon: Moon
     omni: Omni
+    psp: Psp
     wind: Wind
 
 __version__ = "0.0.0"
@@ -176,6 +178,8 @@ __all__ = [
     "moon",
     "Moon",
     "Omni",
+    "Psp",
+    "psp",
     "omni",
     "Wind",
     "wind",

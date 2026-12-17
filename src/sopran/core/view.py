@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from sopran.missions.ladee import Ladee
     from sopran.missions.lunar_prospector import LunarProspector
     from sopran.missions.omni import Omni
+    from sopran.missions.psp import Psp
     from sopran.missions.wind import Wind
 
 
@@ -166,6 +167,10 @@ class View:
     @property
     def wind(self) -> Wind:
         return cast("Wind", self.source("wind"))
+
+    @property
+    def psp(self) -> Psp:
+        return cast("Psp", self.source("psp"))
 
     @property
     def moon(self) -> Moon:

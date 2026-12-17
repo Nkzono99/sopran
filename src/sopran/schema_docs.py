@@ -30,6 +30,7 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
     )
     from sopran.missions.lunar_prospector import LP_ER_SCHEMA, LP_MAG_SCHEMA
     from sopran.missions.omni.hro import OMNI_HRO_SCHEMA
+    from sopran.missions.psp.mission import PSP_FIELDS_SCHEMA, PSP_SPC_SCHEMA, PSP_SPI_SCHEMA
     from sopran.missions.wind.mission import WIND_MFI_SCHEMA, WIND_SWE_SCHEMA
 
     return (
@@ -46,6 +47,9 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         ARTEMIS_STATE_SCHEMA,
         WIND_MFI_SCHEMA,
         WIND_SWE_SCHEMA,
+        PSP_FIELDS_SCHEMA,
+        PSP_SPC_SCHEMA,
+        PSP_SPI_SCHEMA,
         ACE_MAG_SCHEMA,
         ACE_SWEPAM_SCHEMA,
         ROLSES_SCHEMA,

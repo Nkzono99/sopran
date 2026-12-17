@@ -101,7 +101,7 @@ Storeのキーを通常のプロダクトと分けます。未公開APIの互換
 | 場所 | 役割 |
 |---|---|
 | `src/sopran/core/` | Store、設定、Project・Case・View、データ型、Pipeline、作図、時刻合わせ |
-| `src/sopran/missions/` | KAGUYA・ARTEMIS・Lunar Prospector・OMNI・ACE・Wind・Chandrayaan-1・Chandrayaan-3・Blue Ghost 1・Apollo・LADEE・IM-1の読み込み、機器、プロダクトのAPI |
+| `src/sopran/missions/` | KAGUYA・ARTEMIS・Lunar Prospector・OMNI・ACE・Wind・Parker Solar Probe・Chandrayaan-1・Chandrayaan-3・Blue Ghost 1・Apollo・LADEE・IM-1の読み込み、機器、プロダクトのAPI |
 | `src/sopran/bodies/moon/` | DEM・影・SVMなどの月面のプロダクト |
 | `src/sopran/frames/`、`src/sopran/maps/` | 座標・時刻の変換、地図の共通の型 |
 | `src/sopran/experimental/` | 明示的にimportする試作 |
@@ -163,6 +163,7 @@ Blue Ghost 1 LMSとARTEMISの合成データで、時間差と探査機から着
 | Blue Ghost 1 LMS | 月面で測った校正済みの磁場と水平電場の1 Hz製品を実装済み | 高時間分解能の製品は、比較に必要な時間分解能とファイル容量を確認して追加する。 [LMSの時系列](../data/blue-ghost.md) |
 | Chandrayaan-1 SARA（SWIM・CENA） | ESA PSAのPDS3 EDRを軌道製品ごとに読み込む | フラックスへの校正は配布元の仕様と既存の`irfpy.sara`を参照して検証する。 [SARAのEDR](../data/chandrayaan1.md) |
 | Wind SWE・MFI | SPDFの`WI_K0_SWE`と`WI_H0_MFI` | 太陽風の観測時刻、SWEの品質、MFIの平均サンプル数を保持する。 [Wind](../data/wind.md) |
+| Parker Solar Probe FIELDS・SWEAP | SPDFの1分値磁場（RTN）、SPCのfit値、SPAN-iの部分モーメントとスペクトル | 太陽中心の位置と配布元の品質を保ち、1 au付近の太陽風と比べる。 [Parker Solar Probe](../data/psp.md) |
 | Lunar Prospector ER | `ER_HI_TS`の約5秒のフラックスと3次元分布のピッチ角 | 配布時のエネルギー表と粒子進行方向を使う。 [Lunar Prospector](../data/lunar-prospector.md) |
 | ARTEMIS | ESAのモード別品質フラグとSSEの月中心位置 | 元の時刻を保ち、比較時に時計をそろえる。 [ARTEMIS](../data/artemis.md) |
 

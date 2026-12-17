@@ -138,6 +138,30 @@
 | velocity | time, component | km/s |  | GSE | UTC, interval_center | data_quality |  | SWE solar wind velocity. |
 | thermal_speed | time | km/s |  |  | UTC, interval_center | data_quality |  | SWE most probable proton thermal speed. |
 
+## psp / fields
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | RTN | UTC |  |  | FIELDS fluxgate magnetic field, 1-minute cadence, in RTN coordinates. |
+
+## psp / spc
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| proton_density | time | cm^-3 |  |  | UTC | data_quality |  | SPC proton density from Maxwellian fits (all qualities). |
+| proton_velocity | time, component | km/s |  | RTN | UTC | data_quality |  | SPC proton bulk velocity from Maxwellian fits in the inertial RTN frame. |
+| proton_thermal_speed | time | km/s |  |  | UTC | data_quality |  | SPC proton radial most probable thermal speed from Maxwellian fits. |
+| position | time, component | km |  | HCI | UTC |  |  | Spacecraft position from the Sun in heliocentric inertial (HCI) coordinates. |
+
+## psp / spi
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ion_density | time | cm^-3 |  |  | UTC, interval_center | data_quality |  | SPAN-i partial-moment proton density (part of the distribution is outside the field of view). |
+| ion_velocity | time, component | km/s |  | RTN | UTC, interval_center | data_quality |  | SPAN-i partial-moment proton velocity in RTN, spacecraft velocity removed. |
+| ion_temperature | time | eV |  |  | UTC, interval_center | data_quality |  | SPAN-i partial-moment temperature (mean of the tensor trace). |
+| ion_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |  |  | UTC, interval_center | data_quality |  | SPAN-i differential energy flux versus energy; the energy table is the (time, energy_bin) coordinate 'energy' in eV. |
+
 ## ace / mag
 
 | name | dims | units | dtype | frame | time | quality | aliases | description |
