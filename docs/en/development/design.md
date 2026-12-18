@@ -101,7 +101,7 @@ Individual research runs, comparison figures, and interpretations go to `working
 | Location | Role |
 |---|---|
 | `src/sopran/core/` | Store, configuration, Project/Case/View, data types, Pipeline, plotting, time alignment |
-| `src/sopran/missions/` | KAGUYA, ARTEMIS, THEMIS, Lunar Prospector, OMNI, ACE, Wind, Parker Solar Probe, MAVEN, DSCOVR, Geotail, Chandrayaan-1, Chandrayaan-3, Blue Ghost 1, Apollo, LADEE, and IM-1 readers, instruments, and product APIs |
+| `src/sopran/missions/` | KAGUYA, ARTEMIS, THEMIS, Lunar Prospector, OMNI, ACE, Wind, Parker Solar Probe, MAVEN, DSCOVR, Geotail, Explorer 35, Chandrayaan-1, Chandrayaan-3, Blue Ghost 1, Apollo, LADEE, and IM-1 readers, instruments, and product APIs |
 | `src/sopran/bodies/moon/` | Moon products such as DEM, shadow, and SVM |
 | `src/sopran/frames/`, `src/sopran/maps/` | Coordinate and time conversion, shared map types |
 | `src/sopran/experimental/` | Experiments imported explicitly |
@@ -165,6 +165,7 @@ Use the landing site to check that Diviner GCP temperatures can be sampled by la
 | Wind SWE and MFI | SPDF `WI_K0_SWE` and `WI_H0_MFI` | Keep native solar wind times, SWE quality flags and MFI sample counts. [Wind](../data/wind.md) |
 | Parker Solar Probe FIELDS and SWEAP | SPDF 1-minute magnetic field (RTN), SPC fits, SPAN-i partial moments and spectra | Keep Sun-centred positions and provider quality flags for comparison with the solar wind near 1 au. [Parker Solar Probe](../data/psp.md) |
 | MAVEN MAG, SWIA and SWEA | SPDF magnetic field (MSO), ion moments and spectra, electron spectra | Keep Mars-centred positions and provider quality flags for comparison with solar wind and near-Earth observations. [MAVEN](../data/maven.md) |
+| Explorer 35 MAG and plasma | SPDF yearly ASCII tables (81.92-s field and positions, 3-min solar wind) | Read the fixed-width columns as the provider README defines them and keep Moon-centered positions in km. [Explorer 35](../data/explorer35.md) |
 | Lunar Prospector ER | High-rate `ER_HI_TS` fluxes and pitch angles for 3-D distributions | Use the delivered energy tables and particle velocity directions. [Lunar Prospector](../data/lunar-prospector.md) |
 | ARTEMIS | ESA mode-specific quality flags and Moon-centred SSE position | Preserve the timestamps for later alignment. [ARTEMIS](../data/artemis.md) |
 
