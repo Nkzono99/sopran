@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from sopran.missions.lunar_prospector import LunarProspector
     from sopran.missions.maven import Maven
     from sopran.missions.omni import Omni
+    from sopran.missions.psp import Psp
     from sopran.missions.themis import Themis
     from sopran.missions.wind import Wind
 
@@ -132,6 +133,10 @@ class Project:
     @property
     def wind(self) -> Wind:
         return self.view().wind
+
+    @property
+    def psp(self) -> Psp:
+        return self.view().psp
 
     @property
     def dscovr(self) -> Dscovr:
@@ -465,6 +470,10 @@ class Case:
     @property
     def wind(self) -> Wind:
         return self._view.wind
+
+    @property
+    def psp(self) -> Psp:
+        return self._view.psp
 
     @property
     def dscovr(self) -> Dscovr:

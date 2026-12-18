@@ -68,6 +68,7 @@ def test_extras_list_only_packages_that_sopran_imports() -> None:
         "maven",
         "moon",
         "pds",
+        "psp",
         "themis",
         "viz",
         "wind",

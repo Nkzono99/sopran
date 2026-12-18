@@ -85,6 +85,7 @@ from sopran.missions.ladee import Ladee
 from sopran.missions.lunar_prospector import LunarProspector
 from sopran.missions.maven import Maven
 from sopran.missions.omni import Omni
+from sopran.missions.psp import Psp
 from sopran.missions.themis import Themis
 from sopran.missions.wind import Wind
 
@@ -109,6 +110,7 @@ if TYPE_CHECKING:
     maven: Maven
     moon: Moon
     omni: Omni
+    psp: Psp
     wind: Wind
 
 __version__ = "0.0.0"
@@ -188,6 +190,8 @@ __all__ = [
     "moon",
     "Moon",
     "Omni",
+    "Psp",
+    "psp",
     "omni",
     "Wind",
     "wind",
