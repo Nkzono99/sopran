@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from sopran.missions.ladee import Ladee
     from sopran.missions.lunar_prospector import LunarProspector
     from sopran.missions.maven import Maven
+    from sopran.missions.mms import Mms
     from sopran.missions.omni import Omni
     from sopran.missions.psp import Psp
     from sopran.missions.themis import Themis
@@ -179,6 +180,10 @@ class View:
     @property
     def psp(self) -> Psp:
         return cast("Psp", self.source("psp"))
+
+    @property
+    def mms(self) -> Mms:
+        return cast("Mms", self.source("mms"))
 
     @property
     def dscovr(self) -> Dscovr:
