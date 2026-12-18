@@ -24,6 +24,7 @@ from .dem import load_dem_raster
 from .models import SurfaceSource, plan_parameters
 from .sources import SURFACE_SOURCE_INFO, canonical_source_id
 from .svm import read_ravat2020_grid, read_tsunakawa_svm_npy, read_tsunakawa_svm_text
+from .tiled import load_tiled_raster, require_region, tiled_source
 
 if TYPE_CHECKING:
     from .api import SurfaceEndpoint
@@ -155,6 +156,29 @@ def load_surface_raster(endpoint: SurfaceEndpoint, **parameters: Any) -> RasterL
     store = coerce_store(parameters.pop("store", None))
     download = resolve_download_mode(parameters.pop("download", None))
     path = parameters.pop("path", parameters.pop("filepath", None))
+    source = str(parameters.get("source", endpoint.default_source or ""))
+    tiles = tiled_source(source)
+    if tiles is not None:
+        if path is not None:
+            raise ValueError(
+                f"{tiles.source_id} is read tile by tile from the Store; place the tiles under "
+                f"raw/moon/{tiles.provider}/ or pass store= instead of path="
+            )
+        options = {
+            key: parameters.pop(key)
+            for key in ("stride", "max_pixels", "missing")
+            if key in parameters
+        }
+        plan = endpoint.plan(store=store, download=download, **parameters, **options)
+        return load_tiled_raster(
+            tiles,
+            region=require_region(tiles, plan.parameters.get("region")),
+            store=store,
+            download=download,
+            variable=endpoint.variable,
+            metadata=plan_parameters(plan),
+            **options,
+        )
     plan = endpoint.plan(store=store, download=download, path=path, **parameters)
     source = str(plan.parameters.get("source", endpoint.default_source or ""))
     data_path = surface_data_path(

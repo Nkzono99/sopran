@@ -65,6 +65,7 @@ plugins:
             LMAGと軌道: LMAG And Orbit
             月面: Moon
             月面マップ: Moon Maps
+            高解像度DEMのタイル: High-Resolution DEM Tiles
             磁気異常カタログ: Magnetic Anomaly Catalog
             試作API: Experimental
             方針と一覧: Policy And Inventory
@@ -171,6 +172,7 @@ nav:
       - OMNI: data/omni.md
       - 月面:
           - 月面マップ: data/moon/index.md
+          - 高解像度DEMのタイル: data/moon/tiles.md
           - LRO Diviner: data/moon/diviner.md
           - 磁気異常カタログ: data/moon/magnetic-anomalies.md
   - 試作API:

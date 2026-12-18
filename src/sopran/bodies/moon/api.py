@@ -8,9 +8,10 @@ from sopran.core.pages import GuidePage, InfoPage
 from sopran.core.plan import LoadPlan, PlannedFile
 from sopran.core.schema import InstrumentSchema, VariableSchema
 from sopran.core.store import Store
+from sopran.maps import Region
 from sopran.maps.raster import RasterLayer
 
-from . import guides, loaders
+from . import guides, loaders, tiled
 from .diviner import DivinerTemperature
 from .diviner_rdr import DivinerRdr
 from .grail import GrailGravity
@@ -266,6 +267,11 @@ class SurfaceEndpoint:
         if path is not None:
             local = Path(path)
             files = (PlannedFile(str(local), "local" if local.is_file() else "manual"),)
+        elif (
+            tiles := tiled.tiled_source(normalized_parameters.get("source"))
+        ) is not None and tiles.product == self.product:
+            region = tiled.require_region(tiles, normalized_parameters.get("region"))
+            files = tiles.planned(store, region)
         elif self.default_source is not None:
             source = canonical_source_id(normalized_parameters["source"])
             info = SURFACE_SOURCE_INFO.get(source)
@@ -285,7 +291,7 @@ class SurfaceEndpoint:
 
     def source_info(self, source: str | None = None) -> Any:
         source_id = canonical_source_id(source or self.default_source)
-        info = SURFACE_SOURCE_INFO.get(source_id)
+        info = SURFACE_SOURCE_INFO.get(source_id) or tiled.tiled_source(source_id)
         if info is None or info.product != self.product:
             raise ValueError(
                 f"Unknown Moon.{self.product} source: {source or self.default_source!r}. "
@@ -300,8 +306,11 @@ class SurfaceEndpoint:
         source: str | None = None,
         language: str = "ja",
     ) -> GuidePage:
+        info = self.source_info(source)
+        if isinstance(info, tiled.TiledSurfaceSource):
+            return guides.tiled_acquisition_guide_page(info, label=self.label, language=language)
         return guides.acquisition_guide_page(
-            self.source_info(source),
+            info,
             label=self.label,
             language=language,
         )
@@ -313,9 +322,42 @@ class SurfaceEndpoint:
         store: Store | None = None,
         overwrite: bool = False,
     ) -> Path:
+        info = self.source_info(source)
+        if isinstance(info, tiled.TiledSurfaceSource):
+            raise ValueError(
+                f"{info.source_id} is split into tiles: use moon.{self.variable}.download_tiles("
+                f"source={info.source_id!r}, region=...) to retrieve the tiles of a region"
+            )
         return loaders.download_surface_source(
-            self.source_info(source),
+            info,
             product=self.product,
+            store=store if store is not None else self.body.store,
+            overwrite=overwrite,
+        )
+
+    def download_tiles(
+        self,
+        *,
+        source: str,
+        region: Region | None = None,
+        store: Store | None = None,
+        overwrite: bool = False,
+    ) -> tuple[Path, ...]:
+        """Retrieve the tiles of a tiled source that ``region`` needs; return the images.
+
+        ``region`` defaults to the View's region. Labels are retrieved with the images.
+        """
+
+        info = self.source_info(source)
+        if not isinstance(info, tiled.TiledSurfaceSource):
+            raise ValueError(
+                f"{info.source_id} is a single file: use moon.{self.variable}.download(source=...)"
+            )
+        if region is None and self.body.view is not None:
+            region = self.body.view.region
+        return tiled.download_tiles(
+            info,
+            region=tiled.require_region(info, region),
             store=store if store is not None else self.body.store,
             overwrite=overwrite,
         )
@@ -326,6 +368,12 @@ class SurfaceEndpoint:
         Without ``path=``, the file is read from ``raw/moon/<provider>/`` of ``store=``
         (default: the body's Store) and retrieved first when the download policy
         (``download=``, default: the body's policy) allows it.
+
+        Tiled sources (``kaguya.tc.dtm_map_v2``, ``lro.lola.sldem2015_512ppd_tiles``)
+        need ``region=``: only the tiles it overlaps are retrieved, only its window is
+        read from each, and the result is one raster. ``stride=`` keeps every n-th
+        pixel, ``max_pixels=`` (default 1e8) guards memory, and ``missing=``
+        (``warn``/``error``/``empty``) says what to do when some tiles are absent.
         """
 
         if self.product in _TIME_DEPENDENT_PRODUCTS:

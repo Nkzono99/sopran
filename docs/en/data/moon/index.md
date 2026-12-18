@@ -58,6 +58,9 @@ plan.to_metadata()      # check conventions and inputs before reading
 
 Both download directly from USGS into the Store's `raw/moon/usgs-astrogeology/mosaic/`.
 
+KAGUYA Terrain Camera DTM (`kaguya.tc.dtm_map_v2`, 4096 pixels/deg) and the tiled SLDEM2015 (`lro.lola.sldem2015_512ppd_tiles`) fetch and read only the tiles that overlap the region.
+See [High-Resolution DEM Tiles](tiles.md).
+
 ```python
 path = moon.dem.download(source="lro.lola.dem_118m")      # into the default Store
 dem = moon.dem.load(path=path, source="lro.lola.dem_118m", region=region)
