@@ -11,6 +11,7 @@ SOPRANで扱えるデータ源と、それぞれで実装済みの機能をま�
 | [KAGUYA LMAG・軌道](kaguya/lmag-orbit.md) | `spn.kaguya.lmag`、`spn.kaguya.orbit` | ○ DARTS | ○ | 軌道幾何、太陽天頂角、磁力線の接続 | ○ | — |
 | [KAGUYA LRS](kaguya/lrs.md) | `spn.kaguya.lrs` | ○ DARTS | ○ | 電場強度、パワースペクトル密度 | ○ | — |
 | [ARTEMIS](artemis.md) | `spn.artemis` | ○ SPDF | ○ | — | 元ファイルのみ | — |
+| [THEMIS](themis.md) | `spn.themis` | ○ SPDF | ○ | — | 元ファイルのみ | — |
 | [Lunar Prospector](lunar-prospector.md) | `spn.lunar_prospector` | ○ PDS PPI | ○ | — | 元ファイルのみ | — |
 | [Blue Ghost 1 LMS](blue-ghost.md) | `spn.blue_ghost.lms` | ○ PDS PPI | ○ | 配布元の校正済み磁場・電場 | 元ファイルのみ | — |
 | [Chandrayaan-1 SARA・M³](chandrayaan1.md) | `spn.chandrayaan1` | ESA PSA・NASA PDS | ○ | EDR計数、反射率 | 元ファイルのみ | — |

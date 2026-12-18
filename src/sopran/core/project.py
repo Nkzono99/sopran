@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from sopran.missions.lunar_prospector import LunarProspector
     from sopran.missions.maven import Maven
     from sopran.missions.omni import Omni
+    from sopran.missions.themis import Themis
     from sopran.missions.wind import Wind
 
 
@@ -91,6 +92,10 @@ class Project:
     @property
     def artemis(self) -> Artemis:
         return self.view().artemis
+
+    @property
+    def themis(self) -> Themis:
+        return self.view().themis
 
     @property
     def lunar_prospector(self) -> LunarProspector:
@@ -420,6 +425,10 @@ class Case:
     @property
     def artemis(self) -> Artemis:
         return self._view.artemis
+
+    @property
+    def themis(self) -> Themis:
+        return self._view.themis
 
     @property
     def lunar_prospector(self) -> LunarProspector:
