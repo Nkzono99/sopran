@@ -21,6 +21,7 @@ keywords = [
   "themis",
   "maven",
   "parker-solar-probe",
+  "imp-8",
   "polars",
 ]
 classifiers = [
@@ -82,6 +83,10 @@ dscovr = [
   "xarray>=2024.3",
 ]
 geotail = [
+  "cdflib>=1.3",
+  "xarray>=2024.3",
+]
+imp8 = [
   "cdflib>=1.3",
   "xarray>=2024.3",
 ]
