@@ -843,7 +843,7 @@ def _wfc_dfreq(frequency: Any) -> np.ndarray:
             selected = freq[mask]
             if selected.size > 1:
                 dfreq[mask] = np.median(np.diff(selected))
-    return dfreq * 1e3
+    return np.asarray(dfreq * 1e3)
 
 
 def _merge_arrays(arrays: dict[str, list[Any]], *, time: TimeRange) -> dict[str, Any]:

@@ -31,7 +31,7 @@ def _acquisition_time(ert: np.ndarray) -> np.ndarray:
     # The PDS products use day-of-year from 1998 with fixed 2 s buffering
     # and 1.28 s travel corrections. The input retains its delivered precision.
     delta = pd.to_timedelta((ert.astype(float) - 1) * 86400 - 3.28, unit="s")
-    return (pd.Timestamp("1998-01-01") + delta).to_numpy(dtype="datetime64[ns]")
+    return np.asarray((pd.Timestamp("1998-01-01") + delta).to_numpy(dtype="datetime64[ns]"))
 
 
 def _sample_index(times: np.ndarray, time: TimeRange) -> np.ndarray:

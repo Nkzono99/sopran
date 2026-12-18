@@ -716,7 +716,7 @@ def hro_remote_url(directory: str, year: int, month: int) -> str:
 
 def _unix_seconds(index: pd.DatetimeIndex) -> np.ndarray:
     naive = index.tz_convert(None) if index.tz is not None else index
-    return naive.to_numpy(dtype="datetime64[ns]").astype("int64").astype(float) / 1e9
+    return np.asarray(naive.to_numpy(dtype="datetime64[ns]").astype("int64").astype(float) / 1e9)
 
 
 def _months(interval: TimeRange) -> list[tuple[int, int]]:
