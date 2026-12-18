@@ -210,6 +210,29 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | electron_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |  |  | UTC, interval_center | data_quality |  | SWEA survey electron differential energy flux; the energy table is the (time, energy_bin) coordinate 'energy' in eV. |
 
+## explorer35 / mag
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | GSE | UTC, interval_start, 81.92 s | data_quality |  | GSFC magnetometer 81.92-s mean field vector. |
+| magnetic_field_magnitude | time | nT |  |  | UTC, interval_start, 81.92 s | data_quality |  | GSFC magnetometer 81.92-s mean field magnitude. |
+
+## explorer35 / orbit
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| position_sse | time, component | km |  | SSE | UTC, interval_start, 81.92 s |  |  | Spacecraft position relative to the Moon's center, given with each magnetometer average. |
+| position_gse | time, component | km |  | GSE | UTC, interval_start, 81.92 s |  |  | Spacecraft position relative to Earth's center, given with each magnetometer average. |
+
+## explorer35 / plasma
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ion_density | time | cm^-3 |  |  | UTC |  |  | Faraday cup solar wind ion density. |
+| velocity | time, component | km/s |  | GSE | UTC |  |  | Faraday cup solar wind flow velocity. |
+| flow_speed | time | km/s |  |  | UTC |  |  | Faraday cup solar wind flow speed. |
+| thermal_speed | time | km/s |  |  | UTC |  |  | Faraday cup solar wind ion thermal speed. |
+
 ## ace / mag
 
 | name | dims | units | dtype | frame | time | quality | aliases | description |
