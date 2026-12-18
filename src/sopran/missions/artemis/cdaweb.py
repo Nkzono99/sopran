@@ -197,7 +197,7 @@ def _times(cdf: CDF, name: str) -> np.ndarray:
     seconds = cdf_raw(cdf, name).astype(float).reshape(-1)
     if seconds.size and not np.all(np.isfinite(seconds)):
         raise DecodeError(f"THEMIS time variable {name} has non-finite values")
-    return (seconds * 1e9).astype("int64").astype("datetime64[ns]")
+    return np.asarray((seconds * 1e9).astype("int64").astype("datetime64[ns]"))
 
 
 def _vector_array(

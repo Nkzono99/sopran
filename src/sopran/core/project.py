@@ -32,10 +32,13 @@ if TYPE_CHECKING:
     from sopran.missions.blue_ghost import BlueGhost
     from sopran.missions.chandrayaan1 import Chandrayaan1
     from sopran.missions.chandrayaan3 import Chandrayaan3
+    from sopran.missions.dscovr import Dscovr
+    from sopran.missions.geotail import Geotail
     from sopran.missions.im1 import Im1
     from sopran.missions.kaguya import Kaguya
     from sopran.missions.ladee import Ladee
     from sopran.missions.lunar_prospector import LunarProspector
+    from sopran.missions.maven import Maven
     from sopran.missions.omni import Omni
     from sopran.missions.themis import Themis
     from sopran.missions.wind import Wind
@@ -129,6 +132,18 @@ class Project:
     @property
     def wind(self) -> Wind:
         return self.view().wind
+
+    @property
+    def dscovr(self) -> Dscovr:
+        return self.view().dscovr
+
+    @property
+    def geotail(self) -> Geotail:
+        return self.view().geotail
+
+    @property
+    def maven(self) -> Maven:
+        return self.view().maven
 
     @property
     def omni(self) -> Omni:
@@ -450,6 +465,18 @@ class Case:
     @property
     def wind(self) -> Wind:
         return self._view.wind
+
+    @property
+    def dscovr(self) -> Dscovr:
+        return self._view.dscovr
+
+    @property
+    def geotail(self) -> Geotail:
+        return self._view.geotail
+
+    @property
+    def maven(self) -> Maven:
+        return self._view.maven
 
     @property
     def omni(self) -> Omni:

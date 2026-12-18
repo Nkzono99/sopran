@@ -40,7 +40,7 @@ def time_to_seconds(values: np.ndarray) -> np.ndarray:
         micros = raw.astype("datetime64[us]").astype(np.int64)
         seconds = micros.astype(float) / 1.0e6
         seconds[np.isnat(raw)] = np.nan
-        return seconds
+        return np.asarray(seconds)
     if np.issubdtype(raw.dtype, np.number):
         return raw.astype(float)
     try:
@@ -50,7 +50,7 @@ def time_to_seconds(values: np.ndarray) -> np.ndarray:
     micros = datetimes.astype(np.int64)
     seconds = micros.astype(float) / 1.0e6
     seconds[np.isnat(datetimes)] = np.nan
-    return seconds
+    return np.asarray(seconds)
 
 
 def log_frequency_grid(config: WindowConfig) -> np.ndarray:

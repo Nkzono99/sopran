@@ -540,7 +540,7 @@ def _synthetic_log_ratio(
             (log_pitch[None, :] - log_boundary[:, None]) / sigma_ln_sin2
         )
     ratio = backscatter_fraction + (1.0 - backscatter_fraction) * outside_fraction
-    return np.log(np.clip(ratio, np.finfo(float).tiny, None))
+    return np.asarray(np.log(np.clip(ratio, np.finfo(float).tiny, None)), dtype=np.float64)
 
 
 def _boundary_supported(
