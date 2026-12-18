@@ -25,6 +25,7 @@ Each data page describes variable dimensions, units, and frames, where the data 
 | [Chandrayaan-3 RAMBHA-LP](lunar-observations.md) | `spn.chandrayaan3.rambha_lp` | Manual from PRADAN | PDS4 tables | Archive values | — | — |
 | [OMNI](omni.md) | `spn.omni` | Yes, SPDF | Yes | Matching to observation times | Source files only | — |
 | [Moon maps](moon/index.md) | `spn.moon` | DEM and Diviner | Yes | Solar zenith angle, illumination, shadow | — | — |
+| [High-resolution DEM tiles](moon/tiles.md) | `spn.moon.dem` (tiled product via `source=`) | Yes, DARTS and imbrium | Yes | Region crop and mosaic | — | — |
 | [Magnetic anomaly catalog](moon/magnetic-anomalies.md) | `spn.moon.magnetic_anomalies()` | Not needed (bundled) | Yes | — | — | — |
 
 "Auto retrieval" means that with `download="missing"` (the default) missing source files are retrieved into the Store's `raw/`.

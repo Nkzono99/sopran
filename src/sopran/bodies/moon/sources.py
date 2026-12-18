@@ -21,6 +21,8 @@ SURFACE_SOURCES = {
         "lro.lola.sldem2015_59m",
         "lro.lola.dem",
         "kaguya.tc.dem",
+        "kaguya.tc.dtm_map_v2",
+        "lro.lola.sldem2015_512ppd_tiles",
     ),
     "svm": (
         "kaguya.lmag.svm_tsunakawa2015",
@@ -140,6 +142,8 @@ SOURCE_ALIASES = {
     "tsunakawa2015": "kaguya.lmag.svm_tsunakawa2015",
     "kaguya.lism.svm": "kaguya.lmag.svm_tsunakawa2015",
     "ravat2020": "ravat2020.l1",
+    "kaguya.tc.dtm_map": "kaguya.tc.dtm_map_v2",
+    "lro.lola.sldem2015_tiles": "lro.lola.sldem2015_512ppd_tiles",
 }
 
 

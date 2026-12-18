@@ -4,6 +4,7 @@ from sopran.core.pages import GuidePage, public_doc_urls
 
 from .models import SurfaceSource
 from .schema import MOON_SURFACE_SCHEMA, surface_product_schema
+from .tiled import TiledSurfaceSource
 
 GUIDE_LANGUAGES = ("ja", "en")
 PUBLIC_DOC_URLS = public_doc_urls("data/moon/")
@@ -130,6 +131,58 @@ def acquisition_guide_page(
     language: str = "ja",
 ) -> GuidePage:
     markdowns = acquisition_markdowns(source)
+    return guide_page(
+        title=f"Moon {label} Data Acquisition",
+        source=f"sopran.bodies.moon.{source.product}.acquisition",
+        markdowns=markdowns,
+        language=language,
+        urls={language: source.landing_page for language in GUIDE_LANGUAGES},
+    )
+
+
+def tiled_acquisition_guide_page(
+    source: TiledSurfaceSource,
+    *,
+    label: str,
+    language: str = "ja",
+) -> GuidePage:
+    grid = source.grid
+    example = f"""```python
+moon = spn.Moon()
+region = spn.Region(lon=(3.2, 3.6), lat=(-1.4, -1.1), body="moon")
+moon.{source.product}.plan(source="{source.source_id}", region=region)   # tiles and raw paths
+moon.{source.product}.download_tiles(source="{source.source_id}", region=region)
+dem = moon.{source.product}.load(source="{source.source_id}", region=region)
+```"""
+    facts = f"""- provider: `{source.provider}` ({source.base_url})
+- description: {source.description}
+- grid: {grid.pixels_per_degree} pixel/deg, tiles {grid.tile_lat_deg:g} x {grid.tile_lon_deg:g} deg,
+  latitude {grid.lat_coverage[0]:g} to {grid.lat_coverage[1]:g}
+- tile size: {source.tile_size or "unknown"}
+- version: {source.version or "unknown"}
+- landing page: {source.landing_page or "none"}
+- license: {source.license_note or "see the landing page"}
+- acknowledgement: {source.acknowledgement or "cite the product as the landing page asks"}"""
+    markdowns = {
+        "ja": f"""# {source.source_id} の取得
+
+この source はタイルに分かれて配布されています。SOPRANは領域に重なるタイルだけを、
+ラベル（PDS3）と画像の組で Store の `raw/moon/{source.provider}/` に取得します。
+
+{example}
+
+{facts}
+""",
+        "en": f"""# Acquire {source.source_id}
+
+This source is distributed as tiles. SOPRAN retrieves only the tiles a region
+overlaps, each as a PDS3 label and image, into `raw/moon/{source.provider}/` of the Store.
+
+{example}
+
+{facts}
+""",
+    }
     return guide_page(
         title=f"Moon {label} Data Acquisition",
         source=f"sopran.bodies.moon.{source.product}.acquisition",
