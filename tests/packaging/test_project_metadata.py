@@ -69,6 +69,7 @@ def test_extras_list_only_packages_that_sopran_imports() -> None:
         "moon",
         "pds",
         "psp",
+        "solar-orbiter",
         "themis",
         "viz",
         "wind",
