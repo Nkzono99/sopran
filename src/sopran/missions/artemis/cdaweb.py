@@ -85,22 +85,46 @@ def artemis_filename(probe_id: str, instrument: str, day: date, version: int) ->
     return f"{artemis_dataset(probe_id, instrument)}_{day:%Y%m%d}_v{version:02d}.cdf"
 
 
-def read_fgm_field(path: Path | str, probe_id: str) -> xr.DataArray:
-    """Spin-resolution (~3 s) FGS magnetic field in GSE from one FGM Level 2 file."""
+def read_fgm_field(
+    path: Path | str,
+    probe_id: str,
+    *,
+    frame: Literal["gse", "gsm"] = "gse",
+    extra: str = "artemis",
+) -> xr.DataArray:
+    """Spin-resolution (~3 s) FGS magnetic field (all qualities) from one FGM Level 2 file.
 
-    cdf = open_cdf(path, extra="artemis")
+    ``frame`` picks ``<probe>_fgs_gse`` (default) or ``<probe>_fgs_gsm``; ``extra``
+    names the optional dependency group in the error raised when cdflib is missing.
+    """
+
+    if frame not in {"gse", "gsm"}:
+        raise ValueError("frame must be 'gse' or 'gsm'")
+    cdf = open_cdf(path, extra=extra)
     times = _times(cdf, f"{probe_id}_fgs_time")
-    values = cdf_values(cdf, f"{probe_id}_fgs_gse", rows=times.size)
-    return _vector_array(values, times, units="nT", frame="GSE", path=path)
+    values = cdf_values(cdf, f"{probe_id}_fgs_{frame}", rows=times.size)
+    return _vector_array(values, times, units="nT", frame=frame.upper(), path=path)
 
 
-def read_state_position(path: Path | str, probe_id: str) -> xr.DataArray:
-    """SPDF state position in km from the lunar centre, in SSE coordinates."""
+def read_state_position(
+    path: Path | str,
+    probe_id: str,
+    *,
+    frame: Literal["sse", "gse", "gsm"] = "sse",
+    extra: str = "artemis",
+) -> xr.DataArray:
+    """SPDF state position in km from one Level 1 state file.
 
-    cdf = open_cdf(path, extra="artemis")
+    ``frame`` picks ``<probe>_pos_sse`` (Moon-centred SSE, the default),
+    ``<probe>_pos_gse`` or ``<probe>_pos_gsm`` (Earth-centred).
+    """
+
+    if frame not in {"sse", "gse", "gsm"}:
+        raise ValueError("frame must be 'sse', 'gse', or 'gsm'")
+    cdf = open_cdf(path, extra=extra)
     times = _times(cdf, f"{probe_id}_state_time")
-    values = cdf_values(cdf, f"{probe_id}_pos_sse", rows=times.size)
-    return _vector_array(values, times, units="km", frame="SSE", path=path)
+    values = cdf_values(cdf, f"{probe_id}_pos_{frame}", rows=times.size)
+    return _vector_array(values, times, units="km", frame=frame.upper(), path=path)
 
 
 def read_esa_variable(
@@ -110,6 +134,7 @@ def read_esa_variable(
     species: Literal["i", "e"],
     mode: EsaMode,
     quantity: Literal["en_eflux", "density", "velocity_gse", "data_quality"],
+    extra: str = "artemis",
 ) -> xr.DataArray:
     """One ESA Level 2 quantity for ions (``i``) or electrons (``e``) in one mode.
 
@@ -123,7 +148,7 @@ def read_esa_variable(
     if mode not in ESA_MODES:
         raise ValueError("mode must be 'reduced', 'full', or 'burst'")
     prefix = f"{probe_id}_pe{species}{ESA_MODES[mode]}"
-    cdf = open_cdf(path, extra="artemis")
+    cdf = open_cdf(path, extra=extra)
     times = _times(cdf, f"{prefix}_time")
     values = cdf_values(cdf, f"{prefix}_{quantity}", rows=times.size)
     attrs: dict[str, Any] = {"source_file": str(path), "esa_mode": mode}
@@ -171,7 +196,7 @@ def _optional(cdf: CDF, name: str, rows: int) -> np.ndarray:
 def _times(cdf: CDF, name: str) -> np.ndarray:
     seconds = cdf_raw(cdf, name).astype(float).reshape(-1)
     if seconds.size and not np.all(np.isfinite(seconds)):
-        raise DecodeError(f"ARTEMIS time variable {name} has non-finite values")
+        raise DecodeError(f"THEMIS time variable {name} has non-finite values")
     return np.asarray((seconds * 1e9).astype("int64").astype("datetime64[ns]"))
 
 

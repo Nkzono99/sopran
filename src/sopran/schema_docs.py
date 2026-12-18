@@ -17,6 +17,16 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
     )
     from sopran.missions.blue_ghost.mission import LMS_SCHEMA
     from sopran.missions.chandrayaan1.sara import CENA_SCHEMA, SWIM_SCHEMA
+    from sopran.missions.dscovr.mission import (
+        DSCOVR_FC_SCHEMA,
+        DSCOVR_MAG_SCHEMA,
+        DSCOVR_ORBIT_SCHEMA,
+    )
+    from sopran.missions.geotail.mission import (
+        GEOTAIL_HPA_SCHEMA,
+        GEOTAIL_MGF_SCHEMA,
+        GEOTAIL_SWA_SCHEMA,
+    )
     from sopran.missions.im1 import ROLSES_SCHEMA
     from sopran.missions.kaguya.schema import (
         KAGUYA_ESA1_SCHEMA,
@@ -29,9 +39,22 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         KAGUYA_ORBIT_SCHEMA,
     )
     from sopran.missions.lunar_prospector import LP_ER_SCHEMA, LP_MAG_SCHEMA
+    from sopran.missions.maven.mission import (
+        MAVEN_MAG_SCHEMA,
+        MAVEN_SWEA_SCHEMA,
+        MAVEN_SWIA_SCHEMA,
+    )
     from sopran.missions.omni.hro import OMNI_HRO_SCHEMA
     from sopran.missions.psp.mission import PSP_FIELDS_SCHEMA, PSP_SPC_SCHEMA, PSP_SPI_SCHEMA
-    from sopran.missions.wind.mission import WIND_MFI_SCHEMA, WIND_SWE_SCHEMA
+    from sopran.missions.themis.mission import (
+        THEMIS_ESA_SCHEMA,
+        THEMIS_FGM_SCHEMA,
+        THEMIS_STATE_SCHEMA,
+    )
+    from sopran.missions.wind.mission import (
+        WIND_MFI_SCHEMA,
+        WIND_SWE_SCHEMA,
+    )
 
     return (
         KAGUYA_ESA1_SCHEMA,
@@ -45,13 +68,25 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         ARTEMIS_FGM_SCHEMA,
         ARTEMIS_ESA_SCHEMA,
         ARTEMIS_STATE_SCHEMA,
+        THEMIS_FGM_SCHEMA,
+        THEMIS_ESA_SCHEMA,
+        THEMIS_STATE_SCHEMA,
         WIND_MFI_SCHEMA,
         WIND_SWE_SCHEMA,
         PSP_FIELDS_SCHEMA,
         PSP_SPC_SCHEMA,
         PSP_SPI_SCHEMA,
+        MAVEN_MAG_SCHEMA,
+        MAVEN_SWIA_SCHEMA,
+        MAVEN_SWEA_SCHEMA,
         ACE_MAG_SCHEMA,
         ACE_SWEPAM_SCHEMA,
+        DSCOVR_MAG_SCHEMA,
+        DSCOVR_FC_SCHEMA,
+        DSCOVR_ORBIT_SCHEMA,
+        GEOTAIL_MGF_SCHEMA,
+        GEOTAIL_SWA_SCHEMA,
+        GEOTAIL_HPA_SCHEMA,
         ROLSES_SCHEMA,
         LMS_SCHEMA,
         SWIM_SCHEMA,

@@ -18,6 +18,8 @@ keywords = [
   "planetary-science",
   "kaguya",
   "artemis",
+  "themis",
+  "maven",
   "parker-solar-probe",
   "polars",
 ]
@@ -67,7 +69,23 @@ artemis = [
   "cdflib>=1.3",
   "xarray>=2024.3",
 ]
+themis = [
+  "cdflib>=1.3",
+  "xarray>=2024.3",
+]
 wind = [
+  "cdflib>=1.3",
+  "xarray>=2024.3",
+]
+dscovr = [
+  "cdflib>=1.3",
+  "xarray>=2024.3",
+]
+geotail = [
+  "cdflib>=1.3",
+  "xarray>=2024.3",
+]
+maven = [
   "cdflib>=1.3",
   "xarray>=2024.3",
 ]
