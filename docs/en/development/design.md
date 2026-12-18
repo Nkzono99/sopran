@@ -101,7 +101,7 @@ Individual research runs, comparison figures, and interpretations go to `working
 | Location | Role |
 |---|---|
 | `src/sopran/core/` | Store, configuration, Project/Case/View, data types, Pipeline, plotting, time alignment |
-| `src/sopran/missions/` | KAGUYA, ARTEMIS, Lunar Prospector, OMNI, ACE, Wind, MAVEN, Chandrayaan-1, Chandrayaan-3, Blue Ghost 1, Apollo, LADEE, and IM-1 readers, instruments, and product APIs |
+| `src/sopran/missions/` | KAGUYA, ARTEMIS, Lunar Prospector, OMNI, ACE, Wind, MAVEN, DSCOVR, Geotail, Chandrayaan-1, Chandrayaan-3, Blue Ghost 1, Apollo, LADEE, and IM-1 readers, instruments, and product APIs |
 | `src/sopran/bodies/moon/` | Moon products such as DEM, shadow, and SVM |
 | `src/sopran/frames/`, `src/sopran/maps/` | Coordinate and time conversion, shared map types |
 | `src/sopran/experimental/` | Experiments imported explicitly |
