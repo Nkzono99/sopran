@@ -101,7 +101,7 @@ Individual research runs, comparison figures, and interpretations go to `working
 | Location | Role |
 |---|---|
 | `src/sopran/core/` | Store, configuration, Project/Case/View, data types, Pipeline, plotting, time alignment |
-| `src/sopran/missions/` | KAGUYA, ARTEMIS, Lunar Prospector, OMNI, ACE, Wind, DSCOVR, Geotail, Chandrayaan-1, Chandrayaan-3, Blue Ghost 1, Apollo, LADEE, and IM-1 readers, instruments, and product APIs |
+| `src/sopran/missions/` | KAGUYA, ARTEMIS, Lunar Prospector, OMNI, ACE, Wind, MAVEN, DSCOVR, Geotail, Chandrayaan-1, Chandrayaan-3, Blue Ghost 1, Apollo, LADEE, and IM-1 readers, instruments, and product APIs |
 | `src/sopran/bodies/moon/` | Moon products such as DEM, shadow, and SVM |
 | `src/sopran/frames/`, `src/sopran/maps/` | Coordinate and time conversion, shared map types |
 | `src/sopran/experimental/` | Experiments imported explicitly |
@@ -163,6 +163,7 @@ Use the landing site to check that Diviner GCP temperatures can be sampled by la
 | Blue Ghost 1 LMS | Calibrated 1 Hz magnetic and horizontal electric fields measured on the surface are implemented | Check the sampling rates needed for comparisons and the file sizes before adding higher-rate products. [LMS time series](../data/blue-ghost.md) |
 | Chandrayaan-1 SARA (SWIM, CENA) | ESA PSA PDS3 EDRs load by orbit product | Verify flux calibration against the archive specification and the existing `irfpy.sara` implementation. [SARA EDRs](../data/chandrayaan1.md) |
 | Wind SWE and MFI | SPDF `WI_K0_SWE` and `WI_H0_MFI` | Keep native solar wind times, SWE quality flags and MFI sample counts. [Wind](../data/wind.md) |
+| MAVEN MAG, SWIA and SWEA | SPDF magnetic field (MSO), ion moments and spectra, electron spectra | Keep Mars-centred positions and provider quality flags for comparison with solar wind and near-Earth observations. [MAVEN](../data/maven.md) |
 | Lunar Prospector ER | High-rate `ER_HI_TS` fluxes and pitch angles for 3-D distributions | Use the delivered energy tables and particle velocity directions. [Lunar Prospector](../data/lunar-prospector.md) |
 | ARTEMIS | ESA mode-specific quality flags and Moon-centred SSE position | Preserve the timestamps for later alignment. [ARTEMIS](../data/artemis.md) |
 

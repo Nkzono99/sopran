@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from sopran.missions.kaguya import Kaguya
     from sopran.missions.ladee import Ladee
     from sopran.missions.lunar_prospector import LunarProspector
+    from sopran.missions.maven import Maven
     from sopran.missions.omni import Omni
     from sopran.missions.wind import Wind
 
@@ -176,6 +177,10 @@ class View:
     @property
     def geotail(self) -> Geotail:
         return cast("Geotail", self.source("geotail"))
+
+    @property
+    def maven(self) -> Maven:
+        return cast("Maven", self.source("maven"))
 
     @property
     def moon(self) -> Moon:

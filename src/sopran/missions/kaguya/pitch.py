@@ -1663,7 +1663,7 @@ def _magnetic_source_vectors(
 
 
 def _unix_from_datetime64(values: np.ndarray) -> np.ndarray:
-    return values.astype("datetime64[ns]").astype("int64").astype(float) / 1_000_000_000.0
+    return np.asarray(values.astype("datetime64[ns]").astype("int64").astype(float) / 1e9)
 
 
 def _datetime64_from_unix(value: float) -> np.datetime64:

@@ -15,6 +15,7 @@ Each data page describes variable dimensions, units, and frames, where the data 
 | [Blue Ghost 1 LMS](blue-ghost.md) | `spn.blue_ghost.lms` | ○ PDS PPI | ○ | Archive-calibrated magnetic and electric fields | Source files only | — |
 | [Chandrayaan-1 SARA and M³](chandrayaan1.md) | `spn.chandrayaan1` | ESA PSA and NASA PDS | Yes | EDR counts, reflectance | Source files only | — |
 | [Wind](wind.md) | `spn.wind` | SPDF | Yes | SWE solar wind, MFI field, 3DP ion and electron moments, spacecraft potential | Source files only | — |
+| [MAVEN](maven.md) | `spn.maven` | SPDF | Yes | MAG field, SWIA ions, SWEA electrons | Source files only | — |
 | [ACE](ace.md) | `spn.ace` | SPDF | Yes | MAG field and SWEPAM plasma | Source files only | — |
 | [DSCOVR](dscovr.md) | `spn.dscovr` | SPDF | Yes | MAG field, Faraday Cup solar wind, Moon position | Source files only | — |
 | [Geotail](geotail.md) | `spn.geotail` | SPDF | Yes | MGF field, CPI solar wind and magnetospheric plasma | Source files only | — |

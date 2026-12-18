@@ -439,7 +439,7 @@ def _collection_seconds(cdf: CDF, rows: int) -> np.ndarray:
         return np.full(rows, np.nan)
     half_ms = cdf_values(cdf, "Delta_time", rows=rows)
     half_ms[~((half_ms >= 0.0) & (half_ms <= _DELTA_TIME_VALIDMAX_MS))] = np.nan
-    return 2.0 * half_ms / 1000.0
+    return np.asarray(2.0 * half_ms / 1000.0)
 
 
 class _WindInstrument:
