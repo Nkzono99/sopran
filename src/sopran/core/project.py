@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from sopran.missions.maven import Maven
     from sopran.missions.omni import Omni
     from sopran.missions.psp import Psp
+    from sopran.missions.solar_orbiter import SolarOrbiter
     from sopran.missions.themis import Themis
     from sopran.missions.wind import Wind
 
@@ -137,6 +138,10 @@ class Project:
     @property
     def psp(self) -> Psp:
         return self.view().psp
+
+    @property
+    def solar_orbiter(self) -> SolarOrbiter:
+        return self.view().solar_orbiter
 
     @property
     def dscovr(self) -> Dscovr:
@@ -474,6 +479,10 @@ class Case:
     @property
     def psp(self) -> Psp:
         return self._view.psp
+
+    @property
+    def solar_orbiter(self) -> SolarOrbiter:
+        return self._view.solar_orbiter
 
     @property
     def dscovr(self) -> Dscovr:
