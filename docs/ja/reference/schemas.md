@@ -188,6 +188,22 @@
 | ion_temperature | time | eV |  |  | UTC, interval_center | data_quality |  | SPAN-i partial-moment temperature (mean of the tensor trace). |
 | ion_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |  |  | UTC, interval_center | data_quality |  | SPAN-i differential energy flux versus energy; the energy table is the (time, energy_bin) coordinate 'energy' in eV. |
 
+## solar_orbiter / mag
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | RTN | UTC, 60 s | data_quality |  | MAG 1-minute magnetic field vector. |
+
+## solar_orbiter / swa
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| proton_density | time | cm^-3 |  |  | UTC, interval_center |  |  | PAS ground-computed proton density. |
+| velocity | time, component | km/s |  | RTN | UTC, interval_center |  |  | PAS ground-computed proton bulk velocity. |
+| temperature | time | eV |  |  | UTC, interval_center |  |  | PAS ground-computed proton temperature. |
+| temperature_rtn | time, component | eV |  | RTN | UTC, interval_center |  |  | Diagonal proton temperature components in RTN (Tr, Tt, Tn). |
+| spacecraft_velocity | time, component | km/s |  | RTN | UTC, interval_center |  |  | Solar Orbiter velocity in RTN, as delivered with the moments. |
+
 ## maven / mag
 
 | name | dims | units | dtype | frame | time | quality | aliases | description |

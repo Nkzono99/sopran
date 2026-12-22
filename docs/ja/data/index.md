@@ -17,6 +17,7 @@ SOPRANで扱えるデータ源と、それぞれで実装済みの機能をま�
 | [Chandrayaan-1 SARA・M³](chandrayaan1.md) | `spn.chandrayaan1` | ESA PSA・NASA PDS | ○ | EDR計数、反射率 | 元ファイルのみ | — |
 | [Wind](wind.md) | `spn.wind` | SPDF | ○ | SWE太陽風、MFI磁場、3DPイオン・電子モーメント、衛星電位 | 元ファイルのみ | — |
 | [Parker Solar Probe](psp.md) | `spn.psp` | SPDF | ○ | FIELDS磁場、SWEAP（SPC・SPAN-i）イオン | 元ファイルのみ | — |
+| [Solar Orbiter](solar-orbiter.md) | `spn.solar_orbiter` | SPDF | ○ | MAG磁場（RTN）、SWA-PASの陽子モーメント | 元ファイルのみ | — |
 | [MAVEN](maven.md) | `spn.maven` | SPDF | ○ | MAG磁場、SWIAイオン、SWEA電子 | 元ファイルのみ | — |
 | [ACE](ace.md) | `spn.ace` | SPDF | ○ | MAG磁場、SWEPAM太陽風 | 元ファイルのみ | — |
 | [DSCOVR](dscovr.md) | `spn.dscovr` | SPDF | ○ | MAG磁場、Faraday Cup太陽風、月の位置 | 元ファイルのみ | — |

@@ -51,6 +51,10 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
     )
     from sopran.missions.omni.hro import OMNI_HRO_SCHEMA
     from sopran.missions.psp.mission import PSP_FIELDS_SCHEMA, PSP_SPC_SCHEMA, PSP_SPI_SCHEMA
+    from sopran.missions.solar_orbiter.mission import (
+        SOLAR_ORBITER_MAG_SCHEMA,
+        SOLAR_ORBITER_SWA_SCHEMA,
+    )
     from sopran.missions.themis.mission import (
         THEMIS_ESA_SCHEMA,
         THEMIS_FGM_SCHEMA,
@@ -81,6 +85,8 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         PSP_FIELDS_SCHEMA,
         PSP_SPC_SCHEMA,
         PSP_SPI_SCHEMA,
+        SOLAR_ORBITER_MAG_SCHEMA,
+        SOLAR_ORBITER_SWA_SCHEMA,
         MAVEN_MAG_SCHEMA,
         MAVEN_SWIA_SCHEMA,
         MAVEN_SWEA_SCHEMA,
