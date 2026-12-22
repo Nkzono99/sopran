@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from sopran.missions.ladee import Ladee
     from sopran.missions.lunar_prospector import LunarProspector
     from sopran.missions.maven import Maven
+    from sopran.missions.mms import Mms
     from sopran.missions.omni import Omni
     from sopran.missions.psp import Psp
     from sopran.missions.solar_orbiter import SolarOrbiter
@@ -143,6 +144,10 @@ class Project:
     @property
     def solar_orbiter(self) -> SolarOrbiter:
         return self.view().solar_orbiter
+
+    @property
+    def mms(self) -> Mms:
+        return self.view().mms
 
     @property
     def dscovr(self) -> Dscovr:
@@ -488,6 +493,10 @@ class Case:
     @property
     def solar_orbiter(self) -> SolarOrbiter:
         return self._view.solar_orbiter
+
+    @property
+    def mms(self) -> Mms:
+        return self._view.mms
 
     @property
     def dscovr(self) -> Dscovr:

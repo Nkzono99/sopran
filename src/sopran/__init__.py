@@ -85,6 +85,7 @@ from sopran.missions.kaguya import Kaguya
 from sopran.missions.ladee import Ladee
 from sopran.missions.lunar_prospector import LunarProspector
 from sopran.missions.maven import Maven
+from sopran.missions.mms import Mms
 from sopran.missions.omni import Omni
 from sopran.missions.psp import Psp
 from sopran.missions.solar_orbiter import SolarOrbiter
@@ -111,6 +112,7 @@ if TYPE_CHECKING:
     ladee: Ladee
     lunar_prospector: LunarProspector
     maven: Maven
+    mms: Mms
     moon: Moon
     omni: Omni
     psp: Psp
@@ -191,6 +193,8 @@ __all__ = [
     "LunarProspector",
     "Maven",
     "maven",
+    "Mms",
+    "mms",
     "moon",
     "Moon",
     "Omni",
