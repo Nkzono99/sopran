@@ -60,7 +60,9 @@ def default_probes() -> tuple[SourceProbe, ...]:
     """Return one probe per archive, using the loaders' own URL builders."""
 
     from sopran.bodies.moon.sources import SURFACE_SOURCE_INFO
+    from sopran.bodies.moon.tiled import TILED_SURFACE_SOURCES
     from sopran.frames.kernels import MOON_SPICE_KERNELS, NAIF_BASE_URL
+    from sopran.maps.tiles import TileBounds
     from sopran.missions.artemis.cdaweb import artemis_filename, artemis_remote_dir
     from sopran.missions.kaguya.archive import DARTS_PDS3_BASE_URL
     from sopran.missions.kaguya.files import (
@@ -127,6 +129,19 @@ def default_probes() -> tuple[SourceProbe, ...]:
         )
         for source_id, info in SURFACE_SOURCE_INFO.items()
         if info.url is not None
+    )
+    # One label per tiled product checks its tile names against the provider.
+    probes.extend(
+        SourceProbe(
+            f"moon.{tiles.product}.{source_id}",
+            {"darts-pds3": "JAXA DARTS", "mit-imbrium": "MIT imbrium"}.get(
+                tiles.provider, tiles.provider
+            ),
+            tiles.base_url + tiles.tile_files(TileBounds(
+                0.0, tiles.grid.tile_lat_deg, 0.0, tiles.grid.tile_lon_deg
+            )).label,
+        )
+        for source_id, tiles in TILED_SURFACE_SOURCES.items()
     )
     return tuple(probes)
 

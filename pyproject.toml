@@ -133,6 +133,7 @@ chandrayaan1 = [
   "xarray>=2024.3",
 ]
 moon = [
+  "pvl>=1.3.2,<2",
   "rasterio>=1.4",
   "spiceypy>=6.0",
   "xarray>=2024.3",

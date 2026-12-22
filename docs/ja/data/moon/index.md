@@ -58,6 +58,9 @@ plan.to_metadata()      # 読む前に、座標の約束と入力を確かめる
 
 どちらもUSGSから直接ダウンロードでき、Storeの`raw/moon/usgs-astrogeology/mosaic/`に置きます。
 
+KAGUYA地形カメラのDTM（`kaguya.tc.dtm_map_v2`、4096 pixel/deg）とSLDEM2015のタイル版（`lro.lola.sldem2015_512ppd_tiles`）は、領域に重なるタイルだけを取得して読みます。
+使い方は[高解像度DEMのタイル](tiles.md)にあります。
+
 ```python
 path = moon.dem.download(source="lro.lola.dem_118m")      # 既定のStoreへ
 dem = moon.dem.load(path=path, source="lro.lola.dem_118m", region=region)

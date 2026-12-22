@@ -29,6 +29,7 @@ SOPRANで扱えるデータ源と、それぞれで実装済みの機能をま�
 | [Chandrayaan-3 RAMBHA-LP](lunar-observations.md) | `spn.chandrayaan3.rambha_lp` | PRADANから手動取得 | PDS4表 | 配布値 | — | — |
 | [OMNI](omni.md) | `spn.omni` | ○ SPDF | ○ | 観測時刻への対応付け | 元ファイルのみ | — |
 | [月面マップ](moon/index.md) | `spn.moon` | DEM・Diviner | ○ | 太陽天頂角、日照、影 | — | — |
+| [高解像度DEMのタイル](moon/tiles.md) | `spn.moon.dem`（`source=`でタイル製品） | ○ DARTS・imbrium | ○ | 領域の切り出しと結合 | — | — |
 | [磁気異常カタログ](moon/magnetic-anomalies.md) | `spn.moon.magnetic_anomalies()` | 不要（同梱） | ○ | — | — | — |
 
 「自動取得」は、`download="missing"`（既定）のときに足りない元ファイルを取得してStoreの`raw/`へ置くことを指します。
