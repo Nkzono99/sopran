@@ -60,6 +60,7 @@ def test_extras_list_only_packages_that_sopran_imports() -> None:
         "docs",
         "dscovr",
         "experimental",
+        "explorer35",
         "full",
         "geotail",
         "imp8",
