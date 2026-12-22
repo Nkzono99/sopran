@@ -211,6 +211,22 @@ aliases, and description.
 | ion_temperature | time | eV |  |  | UTC, interval_center | data_quality |  | SPAN-i partial-moment temperature (mean of the tensor trace). |
 | ion_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |  |  | UTC, interval_center | data_quality |  | SPAN-i differential energy flux versus energy; the energy table is the (time, energy_bin) coordinate 'energy' in eV. |
 
+## solar_orbiter / mag
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | RTN | UTC, 60 s | data_quality |  | MAG 1-minute magnetic field vector. |
+
+## solar_orbiter / swa
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| proton_density | time | cm^-3 |  |  | UTC, interval_center |  |  | PAS ground-computed proton density. |
+| velocity | time, component | km/s |  | RTN | UTC, interval_center |  |  | PAS ground-computed proton bulk velocity. |
+| temperature | time | eV |  |  | UTC, interval_center |  |  | PAS ground-computed proton temperature. |
+| temperature_rtn | time, component | eV |  | RTN | UTC, interval_center |  |  | Diagonal proton temperature components in RTN (Tr, Tt, Tn). |
+| spacecraft_velocity | time, component | km/s |  | RTN | UTC, interval_center |  |  | Solar Orbiter velocity in RTN, as delivered with the moments. |
+
 ## maven / mag
 
 | name | dims | units | dtype | frame | time | quality | aliases | description |
@@ -232,6 +248,29 @@ aliases, and description.
 | name | dims | units | dtype | frame | time | quality | aliases | description |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | electron_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |  |  | UTC, interval_center | data_quality |  | SWEA survey electron differential energy flux; the energy table is the (time, energy_bin) coordinate 'energy' in eV. |
+
+## explorer35 / mag
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | GSE | UTC, interval_start, 81.92 s | data_quality |  | GSFC magnetometer 81.92-s mean field vector. |
+| magnetic_field_magnitude | time | nT |  |  | UTC, interval_start, 81.92 s | data_quality |  | GSFC magnetometer 81.92-s mean field magnitude. |
+
+## explorer35 / orbit
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| position_sse | time, component | km |  | SSE | UTC, interval_start, 81.92 s |  |  | Spacecraft position relative to the Moon's center, given with each magnetometer average. |
+| position_gse | time, component | km |  | GSE | UTC, interval_start, 81.92 s |  |  | Spacecraft position relative to Earth's center, given with each magnetometer average. |
+
+## explorer35 / plasma
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ion_density | time | cm^-3 |  |  | UTC |  |  | Faraday cup solar wind ion density. |
+| velocity | time, component | km/s |  | GSE | UTC |  |  | Faraday cup solar wind flow velocity. |
+| flow_speed | time | km/s |  |  | UTC |  |  | Faraday cup solar wind flow speed. |
+| thermal_speed | time | km/s |  |  | UTC |  |  | Faraday cup solar wind ion thermal speed. |
 
 ## ace / mag
 
