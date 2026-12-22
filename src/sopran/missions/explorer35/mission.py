@@ -267,7 +267,8 @@ Explorer 35（AIMP-E）は1967年7月から1973年6月まで月を周回し、�
 観測しました。SOPRANはNASA SPDFが年ごとのASCII表で配布する復元データを読みます。
 
 - `mag.magnetic_field`、`magnetic_field_magnitude`：GSFC磁力計の81.92秒平均の磁場（nT、GSE）。
-  時刻は平均区間の始まり（UTC）。`data_quality`座標は配布元の品質フラグ（0が最良）。
+  時刻は平均区間の始まり（UTC）。`data_quality`座標は探査機の時計の読みの
+  品質フラグ（0が最良。1972年に0は無い）。
 - `orbit.position_sse`、`position_gse`：磁場の各平均に付いた探査機位置。表の月半径・地球半径を
   SOPRANが1737.4 km・6371.2 kmでkmに直します（配布元は換算に使った半径を書いていません）。
 - `plasma.ion_density`、`velocity`（GSE）、`flow_speed`、`thermal_speed`：MITファラデーカップの
@@ -286,7 +287,8 @@ NASA SPDF.
 
 - `mag.magnetic_field`, `magnetic_field_magnitude`: 81.92-s mean field of the GSFC
   magnetometer (nT, GSE). Times mark the start of each average (UTC). The `data_quality`
-  coordinate is the provider's quality flag (0 is best).
+  coordinate is the provider's flag for the spacecraft clock readings (0 is best; no 1972
+  record has 0).
 - `orbit.position_sse`, `position_gse`: spacecraft positions given with each field average.
   SOPRAN converts the tables' lunar and Earth radii to km with 1737.4 km and 6371.2 km (the
   provider does not state the radii it used).

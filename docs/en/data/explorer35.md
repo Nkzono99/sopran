@@ -24,7 +24,7 @@ spn.stack(field.lines(components="xyz"), density.line()).plot()
 
 The source files are the yearly tables in SPDF's `gsfc_magnetometer/82s_mag_data_ascii/` and `plasma_probe/3-min_interplanetary_plasma_param/`. The Store keeps them under `raw/explorer35/nasa-spdf/`, preserving the archive's directories. A load reads a whole yearly table and crops it to the selected time. [Store sharing](../guide/store-sync.md)
 
-Column positions and meanings follow each folder's `aareadme.txt`. In the field table the `data_quality` coordinate is the provider's quality flag (0 is best); nothing is removed automatically. Values filled with nines (such as `999.999` for missing positions in the plasma table) become NaN.
+Column positions and meanings follow each folder's `aareadme.txt`. In the field table the `data_quality` coordinate is the provider's quality flag (0 is best); nothing is removed automatically. According to the provider, the flag describes the spacecraft clock readings, not the field values. The 1972 table has no record with flag 0 (only 1 and 3), so selecting `data_quality == 0` removes all of 1972. Values filled with nines (such as `999.999` for missing positions in the plasma table) become NaN.
 
 ## Positions
 

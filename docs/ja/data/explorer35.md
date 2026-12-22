@@ -24,7 +24,7 @@ spn.stack(field.lines(components="xyz"), density.line()).plot()
 
 元ファイルはSPDFの`gsfc_magnetometer/82s_mag_data_ascii/`と`plasma_probe/3-min_interplanetary_plasma_param/`にある年ごとの表です。Storeは`raw/explorer35/nasa-spdf/`以下に配布元の構造のまま保存します。1年分の表を読んでから、選んだ時間に切り出します。[Storeの共有設定](../guide/store-sync.md)
 
-列の位置と意味は各フォルダの`aareadme.txt`に従います。磁場の表の`data_quality`座標は配布元の品質フラグ（0が最良）で、自動では除きません。9だけで埋まった値（プラズマ表で位置が無い記録の`999.999`など）は欠測としてNaNにします。
+列の位置と意味は各フォルダの`aareadme.txt`に従います。磁場の表の`data_quality`座標は配布元の品質フラグ（0が最良）で、自動では除きません。配布元によると、このフラグは磁場の値ではなく探査機の時計の読みの品質です。1972年の表には0の記録が無く（1か3）、`data_quality == 0`で選ぶと1972年がすべて除かれます。9だけで埋まった値（プラズマ表で位置が無い記録の`999.999`など）は欠測としてNaNにします。
 
 ## 位置
 
