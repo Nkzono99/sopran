@@ -22,12 +22,22 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         DSCOVR_MAG_SCHEMA,
         DSCOVR_ORBIT_SCHEMA,
     )
+    from sopran.missions.explorer35.mission import (
+        EXPLORER35_MAG_SCHEMA,
+        EXPLORER35_ORBIT_SCHEMA,
+        EXPLORER35_PLASMA_SCHEMA,
+    )
     from sopran.missions.geotail.mission import (
         GEOTAIL_HPA_SCHEMA,
         GEOTAIL_MGF_SCHEMA,
         GEOTAIL_SWA_SCHEMA,
     )
     from sopran.missions.im1 import ROLSES_SCHEMA
+    from sopran.missions.imp8.mission import (
+        IMP8_MAG_SCHEMA,
+        IMP8_ORBIT_SCHEMA,
+        IMP8_PLASMA_SCHEMA,
+    )
     from sopran.missions.kaguya.schema import (
         KAGUYA_ESA1_SCHEMA,
         KAGUYA_ESA2_SCHEMA,
@@ -44,8 +54,13 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         MAVEN_SWEA_SCHEMA,
         MAVEN_SWIA_SCHEMA,
     )
+    from sopran.missions.mms.mission import MMS_FGM_SCHEMA, MMS_FPI_SCHEMA
     from sopran.missions.omni.hro import OMNI_HRO_SCHEMA
     from sopran.missions.psp.mission import PSP_FIELDS_SCHEMA, PSP_SPC_SCHEMA, PSP_SPI_SCHEMA
+    from sopran.missions.solar_orbiter.mission import (
+        SOLAR_ORBITER_MAG_SCHEMA,
+        SOLAR_ORBITER_SWA_SCHEMA,
+    )
     from sopran.missions.themis.mission import (
         THEMIS_ESA_SCHEMA,
         THEMIS_FGM_SCHEMA,
@@ -71,14 +86,21 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         THEMIS_FGM_SCHEMA,
         THEMIS_ESA_SCHEMA,
         THEMIS_STATE_SCHEMA,
+        MMS_FGM_SCHEMA,
+        MMS_FPI_SCHEMA,
         WIND_MFI_SCHEMA,
         WIND_SWE_SCHEMA,
         PSP_FIELDS_SCHEMA,
         PSP_SPC_SCHEMA,
         PSP_SPI_SCHEMA,
+        SOLAR_ORBITER_MAG_SCHEMA,
+        SOLAR_ORBITER_SWA_SCHEMA,
         MAVEN_MAG_SCHEMA,
         MAVEN_SWIA_SCHEMA,
         MAVEN_SWEA_SCHEMA,
+        EXPLORER35_MAG_SCHEMA,
+        EXPLORER35_ORBIT_SCHEMA,
+        EXPLORER35_PLASMA_SCHEMA,
         ACE_MAG_SCHEMA,
         ACE_SWEPAM_SCHEMA,
         DSCOVR_MAG_SCHEMA,
@@ -87,6 +109,9 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         GEOTAIL_MGF_SCHEMA,
         GEOTAIL_SWA_SCHEMA,
         GEOTAIL_HPA_SCHEMA,
+        IMP8_MAG_SCHEMA,
+        IMP8_ORBIT_SCHEMA,
+        IMP8_PLASMA_SCHEMA,
         ROLSES_SCHEMA,
         LMS_SCHEMA,
         SWIM_SCHEMA,

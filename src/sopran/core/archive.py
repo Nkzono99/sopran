@@ -63,9 +63,18 @@ def list_archive_files(url: str, *, timeout_seconds: float = 120.0) -> tuple[str
 
 
 def newest_version(names: Iterable[str], pattern: Pattern[str]) -> str | None:
-    """Select the maximum numeric version in capture group 1."""
+    """Select the name with the largest numeric version.
 
-    matches = [(int(match[1]), name) for name in names if (match := pattern.fullmatch(name))]
+    Every capture group of ``pattern`` is a number, compared in order, so
+    ``_v(\\d+)`` gives one version number and ``_v(\\d+)\\.(\\d+)\\.(\\d+)``
+    compares ``X.Y.Z`` versions numerically (``v4.10.0`` is newer than ``v4.9.1``).
+    """
+
+    matches = [
+        (tuple(int(group) for group in match.groups()), name)
+        for name in names
+        if (match := pattern.fullmatch(name))
+    ]
     return max(matches)[1] if matches else None
 
 

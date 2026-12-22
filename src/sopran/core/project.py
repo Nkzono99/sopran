@@ -33,14 +33,18 @@ if TYPE_CHECKING:
     from sopran.missions.chandrayaan1 import Chandrayaan1
     from sopran.missions.chandrayaan3 import Chandrayaan3
     from sopran.missions.dscovr import Dscovr
+    from sopran.missions.explorer35 import Explorer35
     from sopran.missions.geotail import Geotail
     from sopran.missions.im1 import Im1
+    from sopran.missions.imp8 import Imp8
     from sopran.missions.kaguya import Kaguya
     from sopran.missions.ladee import Ladee
     from sopran.missions.lunar_prospector import LunarProspector
     from sopran.missions.maven import Maven
+    from sopran.missions.mms import Mms
     from sopran.missions.omni import Omni
     from sopran.missions.psp import Psp
+    from sopran.missions.solar_orbiter import SolarOrbiter
     from sopran.missions.themis import Themis
     from sopran.missions.wind import Wind
 
@@ -139,12 +143,28 @@ class Project:
         return self.view().psp
 
     @property
+    def solar_orbiter(self) -> SolarOrbiter:
+        return self.view().solar_orbiter
+
+    @property
+    def mms(self) -> Mms:
+        return self.view().mms
+
+    @property
     def dscovr(self) -> Dscovr:
         return self.view().dscovr
 
     @property
+    def explorer35(self) -> Explorer35:
+        return self.view().explorer35
+
+    @property
     def geotail(self) -> Geotail:
         return self.view().geotail
+
+    @property
+    def imp8(self) -> Imp8:
+        return self.view().imp8
 
     @property
     def maven(self) -> Maven:
@@ -476,12 +496,28 @@ class Case:
         return self._view.psp
 
     @property
+    def solar_orbiter(self) -> SolarOrbiter:
+        return self._view.solar_orbiter
+
+    @property
+    def mms(self) -> Mms:
+        return self._view.mms
+
+    @property
     def dscovr(self) -> Dscovr:
         return self._view.dscovr
 
     @property
+    def explorer35(self) -> Explorer35:
+        return self._view.explorer35
+
+    @property
     def geotail(self) -> Geotail:
         return self._view.geotail
+
+    @property
+    def imp8(self) -> Imp8:
+        return self._view.imp8
 
     @property
     def maven(self) -> Maven:

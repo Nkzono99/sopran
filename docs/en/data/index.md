@@ -12,15 +12,19 @@ Each data page describes variable dimensions, units, and frames, where the data 
 | [KAGUYA LRS](kaguya/lrs.md) | `spn.kaguya.lrs` | Yes, DARTS | Yes | Electric field level, power spectral density | Yes | — |
 | [ARTEMIS](artemis.md) | `spn.artemis` | ○ SPDF | ○ | — | Source files only | — |
 | [THEMIS](themis.md) | `spn.themis` | ○ SPDF | ○ | — | Source files only | — |
+| [MMS](mms.md) | `spn.mms` | SPDF | Yes | FGM field, FPI ion and electron moments (four spacecraft) | Source files only | — |
 | [Lunar Prospector](lunar-prospector.md) | `spn.lunar_prospector` | ○ PDS PPI | ○ | — | Source files only | — |
 | [Blue Ghost 1 LMS](blue-ghost.md) | `spn.blue_ghost.lms` | ○ PDS PPI | ○ | Archive-calibrated magnetic and electric fields | Source files only | — |
 | [Chandrayaan-1 SARA and M³](chandrayaan1.md) | `spn.chandrayaan1` | ESA PSA and NASA PDS | Yes | EDR counts, reflectance | Source files only | — |
 | [Wind](wind.md) | `spn.wind` | SPDF | Yes | SWE solar wind, MFI field, 3DP ion and electron moments, spacecraft potential | Source files only | — |
 | [Parker Solar Probe](psp.md) | `spn.psp` | SPDF | Yes | FIELDS field, SWEAP (SPC and SPAN-i) ions | Source files only | — |
+| [Solar Orbiter](solar-orbiter.md) | `spn.solar_orbiter` | SPDF | Yes | MAG field (RTN), SWA-PAS proton moments | Source files only | — |
 | [MAVEN](maven.md) | `spn.maven` | SPDF | Yes | MAG field, SWIA ions, SWEA electrons | Source files only | — |
 | [ACE](ace.md) | `spn.ace` | SPDF | Yes | MAG field and SWEPAM plasma | Source files only | — |
 | [DSCOVR](dscovr.md) | `spn.dscovr` | SPDF | Yes | MAG field, Faraday Cup solar wind, Moon position | Source files only | — |
 | [Geotail](geotail.md) | `spn.geotail` | SPDF | Yes | MGF field, CPI solar wind and magnetospheric plasma | Source files only | — |
+| [Explorer 35](explorer35.md) | `spn.explorer35` | SPDF | Yes | Lunar-orbit field (GSE), solar wind plasma, Moon-centered positions (1967–1972) | Source files only | — |
+| [IMP 8](imp8.md) | `spn.imp8` | SPDF | Yes | MAG field and position, MIT plasma proton fits | Source files only | — |
 | [LADEE, Apollo and IM-1](lunar-observations.md) | `spn.ladee`, `spn.apollo`, `spn.im1` | NASA PDS | Yes | Calibrated tables and spectra | Source files only | — |
 | [Chandrayaan-3 RAMBHA-LP](lunar-observations.md) | `spn.chandrayaan3.rambha_lp` | Manual from PRADAN | PDS4 tables | Archive values | — | — |
 | [OMNI](omni.md) | `spn.omni` | Yes, SPDF | Yes | Matching to observation times | Source files only | — |
