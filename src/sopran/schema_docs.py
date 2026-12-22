@@ -33,6 +33,11 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         GEOTAIL_SWA_SCHEMA,
     )
     from sopran.missions.im1 import ROLSES_SCHEMA
+    from sopran.missions.imp8.mission import (
+        IMP8_MAG_SCHEMA,
+        IMP8_ORBIT_SCHEMA,
+        IMP8_PLASMA_SCHEMA,
+    )
     from sopran.missions.kaguya.schema import (
         KAGUYA_ESA1_SCHEMA,
         KAGUYA_ESA2_SCHEMA,
@@ -104,6 +109,9 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         GEOTAIL_MGF_SCHEMA,
         GEOTAIL_SWA_SCHEMA,
         GEOTAIL_HPA_SCHEMA,
+        IMP8_MAG_SCHEMA,
+        IMP8_ORBIT_SCHEMA,
+        IMP8_PLASMA_SCHEMA,
         ROLSES_SCHEMA,
         LMS_SCHEMA,
         SWIM_SCHEMA,

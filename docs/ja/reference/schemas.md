@@ -339,6 +339,32 @@
 | electron_density | time | cm^-3 |  |  | UTC, interval_center, 72 s |  |  | HPA hot plasma electron number density. |
 | electron_temperature | time | K |  |  | UTC, interval_center, 72 s |  |  | HPA hot plasma electron kinetic temperature. |
 
+## imp8 / mag
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | GSE | UTC, 15.36 s |  |  | 15.36-s mean magnetic field vector. |
+| magnetic_field_gsm | time, component | nT |  | GSM | UTC, 15.36 s |  |  | 15.36-s mean magnetic field vector. |
+| magnetic_field_magnitude | time | nT |  |  | UTC, 15.36 s |  |  | 15.36-s mean of \|B\|. |
+| solar_wind_flag | time |  |  |  | UTC, 15.36 s |  |  | 0 when IMP 8 is in the solar wind, 1 otherwise. |
+
+## imp8 / orbit
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| spacecraft_position | time, component | Re |  | GSE | UTC, 15.36 s |  |  | IMP 8 position relative to Earth's center, given with each field average. |
+| spacecraft_position_gsm | time, component | Re |  | GSM | UTC, 15.36 s |  |  | IMP 8 position relative to Earth's center, given with each field average. |
+
+## imp8 / plasma
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| proton_density | time | cm^-3 |  |  | UTC |  |  | Fit-based proton number density. |
+| flow_speed | time | km/s |  |  | UTC |  |  | Fit-based proton flow speed. |
+| thermal_speed | time | km/s |  |  | UTC |  |  | Fit-based proton most-probable thermal speed. |
+| flow_angle_ew | time | deg |  |  | UTC |  |  | Fit-based proton east-west flow angle, aberration corrected. |
+| region | time |  |  |  | UTC |  |  | 1 solar wind, 2 solar wind or magnetosheath, 3 magnetosheath or magnetosphere. |
+
 ## im1 / rolses
 
 | name | dims | units | dtype | frame | time | quality | aliases | description |

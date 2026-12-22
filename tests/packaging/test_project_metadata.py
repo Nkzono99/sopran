@@ -63,6 +63,7 @@ def test_extras_list_only_packages_that_sopran_imports() -> None:
         "explorer35",
         "full",
         "geotail",
+        "imp8",
         "grail",
         "im1",
         "kaguya",

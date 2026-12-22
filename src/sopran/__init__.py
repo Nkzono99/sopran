@@ -81,6 +81,7 @@ from sopran.missions.dscovr import Dscovr
 from sopran.missions.explorer35 import Explorer35
 from sopran.missions.geotail import Geotail
 from sopran.missions.im1 import Im1
+from sopran.missions.imp8 import Imp8
 from sopran.missions.kaguya import Kaguya
 from sopran.missions.ladee import Ladee
 from sopran.missions.lunar_prospector import LunarProspector
@@ -107,6 +108,7 @@ if TYPE_CHECKING:
     dscovr: Dscovr
     explorer35: Explorer35
     geotail: Geotail
+    imp8: Imp8
     im1: Im1
     kaguya: Kaguya
     ladee: Ladee
@@ -211,6 +213,8 @@ __all__ = [
     "explorer35",
     "Geotail",
     "geotail",
+    "Imp8",
+    "imp8",
     "PlotArtifact",
     "PlotItem",
     "PlotOverlay",

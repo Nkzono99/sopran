@@ -24,6 +24,7 @@ SOPRANで扱えるデータ源と、それぞれで実装済みの機能をま�
 | [DSCOVR](dscovr.md) | `spn.dscovr` | SPDF | ○ | MAG磁場、Faraday Cup太陽風、月の位置 | 元ファイルのみ | — |
 | [Geotail](geotail.md) | `spn.geotail` | SPDF | ○ | MGF磁場、CPIの太陽風・磁気圏プラズマ | 元ファイルのみ | — |
 | [Explorer 35](explorer35.md) | `spn.explorer35` | SPDF | ○ | 月周回の磁場（GSE）・太陽風プラズマ・月中心位置（1967〜1972年） | 元ファイルのみ | — |
+| [IMP 8](imp8.md) | `spn.imp8` | SPDF | ○ | MAG磁場と位置、MITプラズマの陽子fit値 | 元ファイルのみ | — |
 | [LADEE・Apollo・IM-1](lunar-observations.md) | `spn.ladee`、`spn.apollo`、`spn.im1` | NASA PDS | ○ | 校正済み表、電波スペクトル | 元ファイルのみ | — |
 | [Chandrayaan-3 RAMBHA-LP](lunar-observations.md) | `spn.chandrayaan3.rambha_lp` | PRADANから手動取得 | PDS4表 | 配布値 | — | — |
 | [OMNI](omni.md) | `spn.omni` | ○ SPDF | ○ | 観測時刻への対応付け | 元ファイルのみ | — |

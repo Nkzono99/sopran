@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from sopran.missions.explorer35 import Explorer35
     from sopran.missions.geotail import Geotail
     from sopran.missions.im1 import Im1
+    from sopran.missions.imp8 import Imp8
     from sopran.missions.kaguya import Kaguya
     from sopran.missions.ladee import Ladee
     from sopran.missions.lunar_prospector import LunarProspector
@@ -160,6 +161,10 @@ class Project:
     @property
     def geotail(self) -> Geotail:
         return self.view().geotail
+
+    @property
+    def imp8(self) -> Imp8:
+        return self.view().imp8
 
     @property
     def maven(self) -> Maven:
@@ -509,6 +514,10 @@ class Case:
     @property
     def geotail(self) -> Geotail:
         return self._view.geotail
+
+    @property
+    def imp8(self) -> Imp8:
+        return self._view.imp8
 
     @property
     def maven(self) -> Maven:
