@@ -22,6 +22,7 @@ keywords = [
   "maven",
   "parker-solar-probe",
   "solar-orbiter",
+  "explorer-35",
   "polars",
 ]
 classifiers = [
@@ -96,6 +97,9 @@ psp = [
 ]
 solar-orbiter = [
   "cdflib>=1.3",
+  "xarray>=2024.3",
+]
+explorer35 = [
   "xarray>=2024.3",
 ]
 im1 = [

@@ -22,6 +22,11 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         DSCOVR_MAG_SCHEMA,
         DSCOVR_ORBIT_SCHEMA,
     )
+    from sopran.missions.explorer35.mission import (
+        EXPLORER35_MAG_SCHEMA,
+        EXPLORER35_ORBIT_SCHEMA,
+        EXPLORER35_PLASMA_SCHEMA,
+    )
     from sopran.missions.geotail.mission import (
         GEOTAIL_HPA_SCHEMA,
         GEOTAIL_MGF_SCHEMA,
@@ -85,6 +90,9 @@ def builtin_schemas() -> tuple[InstrumentSchema, ...]:
         MAVEN_MAG_SCHEMA,
         MAVEN_SWIA_SCHEMA,
         MAVEN_SWEA_SCHEMA,
+        EXPLORER35_MAG_SCHEMA,
+        EXPLORER35_ORBIT_SCHEMA,
+        EXPLORER35_PLASMA_SCHEMA,
         ACE_MAG_SCHEMA,
         ACE_SWEPAM_SCHEMA,
         DSCOVR_MAG_SCHEMA,

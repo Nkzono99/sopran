@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from sopran.missions.chandrayaan1 import Chandrayaan1
     from sopran.missions.chandrayaan3 import Chandrayaan3
     from sopran.missions.dscovr import Dscovr
+    from sopran.missions.explorer35 import Explorer35
     from sopran.missions.geotail import Geotail
     from sopran.missions.im1 import Im1
     from sopran.missions.kaguya import Kaguya
@@ -146,6 +147,10 @@ class Project:
     @property
     def dscovr(self) -> Dscovr:
         return self.view().dscovr
+
+    @property
+    def explorer35(self) -> Explorer35:
+        return self.view().explorer35
 
     @property
     def geotail(self) -> Geotail:
@@ -487,6 +492,10 @@ class Case:
     @property
     def dscovr(self) -> Dscovr:
         return self._view.dscovr
+
+    @property
+    def explorer35(self) -> Explorer35:
+        return self._view.explorer35
 
     @property
     def geotail(self) -> Geotail:

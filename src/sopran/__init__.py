@@ -78,6 +78,7 @@ from sopran.missions.blue_ghost import BlueGhost
 from sopran.missions.chandrayaan1 import Chandrayaan1
 from sopran.missions.chandrayaan3 import Chandrayaan3
 from sopran.missions.dscovr import Dscovr
+from sopran.missions.explorer35 import Explorer35
 from sopran.missions.geotail import Geotail
 from sopran.missions.im1 import Im1
 from sopran.missions.kaguya import Kaguya
@@ -103,6 +104,7 @@ if TYPE_CHECKING:
     chandrayaan1: Chandrayaan1
     chandrayaan3: Chandrayaan3
     dscovr: Dscovr
+    explorer35: Explorer35
     geotail: Geotail
     im1: Im1
     kaguya: Kaguya
@@ -201,6 +203,8 @@ __all__ = [
     "wind",
     "Dscovr",
     "dscovr",
+    "Explorer35",
+    "explorer35",
     "Geotail",
     "geotail",
     "PlotArtifact",
