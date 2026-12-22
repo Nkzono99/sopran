@@ -5,7 +5,7 @@ IMP 8 orbited Earth at about 35 Earth radii from 1973 to 2006, roughly the Moon'
 ```python
 import sopran as spn
 
-view = spn.view(time=spn.period("1978-01-10T00:00", "1978-01-10T12:00"))
+view = spn.view(time=spn.period("1978-01-13T00:00", "1978-01-13T12:00"))
 field = view.imp8.mag.magnetic_field.load()
 density = view.imp8.plasma.proton_density.load()
 region = view.imp8.plasma.region.load()

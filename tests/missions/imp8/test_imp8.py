@@ -163,7 +163,7 @@ def test_exploration_pages_and_schema():
 @pytest.mark.network
 def test_real_spdf_imp8_and_offline_replay(tmp_path):
     store = spn.Store(tmp_path / "local", shared_raw_root=tmp_path / "shared")
-    time = spn.period("1978-01-10", "1978-01-10T02:00")
+    time = spn.period("1978-01-13", "1978-01-13T02:00")
     mission = spn.Imp8(store=store, time=time, download="missing")
     for instrument in (mission.mag, mission.orbit, mission.plasma):
         for name, variable in instrument.variables().items():

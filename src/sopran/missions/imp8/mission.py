@@ -215,7 +215,7 @@ IMP8_SPEC = SpdfMissionSpec(
     extra="imp8",
     guides=_GUIDE,
     instruments=(MAG, ORBIT, PLASMA),
-    example_period=("1978-01-10T00:00", "1978-01-10T12:00"),
+    example_period=("1978-01-13T00:00", "1978-01-13T12:00"),
 )
 IMP8_MAG_SCHEMA = IMP8_SPEC.schema("mag")
 IMP8_ORBIT_SCHEMA = IMP8_SPEC.schema("orbit")
@@ -254,7 +254,7 @@ class Imp8(SpdfDailyMission):
     example_code: ClassVar[str] = """
 import sopran as spn
 
-view = spn.view(time=spn.period("1978-01-10T00:00", "1978-01-10T12:00"))
+view = spn.view(time=spn.period("1978-01-13T00:00", "1978-01-13T12:00"))
 field = view.imp8.mag.magnetic_field.load()
 density = view.imp8.plasma.proton_density.load()
 region = view.imp8.plasma.region.load()

@@ -5,7 +5,7 @@ IMP 8は1973年から2006年まで、月とほぼ同じ約35地球半径の軌�
 ```python
 import sopran as spn
 
-view = spn.view(time=spn.period("1978-01-10T00:00", "1978-01-10T12:00"))
+view = spn.view(time=spn.period("1978-01-13T00:00", "1978-01-13T12:00"))
 field = view.imp8.mag.magnetic_field.load()
 density = view.imp8.plasma.proton_density.load()
 region = view.imp8.plasma.region.load()
