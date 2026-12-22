@@ -151,6 +151,28 @@ aliases, and description.
 | position | time, component | km |  | GSE | UTC, instant |  | pos | THEMIS state position relative to the Earth centre in GSE coordinates. |
 | position_gsm | time, component | km |  | GSM | UTC, instant |  | pos_gsm | THEMIS state position relative to the Earth centre in GSM coordinates. |
 
+## mms / fgm
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| magnetic_field | time, component | nT |  | GSE | UTC | data_quality |  | FGM survey magnetic field (8 or 16 samples/s) in GSE; all records, with the FGM quality flag. |
+| position | time, component | km |  | GSE | UTC |  |  | Definitive spacecraft position from the Earth in GSE, 30-second cadence. |
+
+## mms / fpi
+
+| name | dims | units | dtype | frame | time | quality | aliases | description |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ion_density | time | cm^-3 |  |  | UTC, interval_start | data_quality |  | FPI fast-survey ion (DIS) number density. |
+| ion_velocity | time, component | km/s |  | GSE | UTC, interval_start | data_quality |  | FPI fast-survey ion (DIS) bulk velocity in GSE. |
+| ion_temperature_parallel | time | eV |  |  | UTC, interval_start | data_quality |  | FPI fast-survey ion (DIS) temperature parallel to B. |
+| ion_temperature_perpendicular | time | eV |  |  | UTC, interval_start | data_quality |  | FPI fast-survey ion (DIS) temperature perpendicular to B. |
+| ion_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |  |  | UTC, interval_start | data_quality |  | FPI fast-survey ion (DIS) omnidirectional differential energy flux versus energy; the energy table is the (time, energy_bin) coordinate 'energy' in eV. |
+| electron_density | time | cm^-3 |  |  | UTC, interval_start | data_quality |  | FPI fast-survey electron (DES) number density. |
+| electron_velocity | time, component | km/s |  | GSE | UTC, interval_start | data_quality |  | FPI fast-survey electron (DES) bulk velocity in GSE. |
+| electron_temperature_parallel | time | eV |  |  | UTC, interval_start | data_quality |  | FPI fast-survey electron (DES) temperature parallel to B. |
+| electron_temperature_perpendicular | time | eV |  |  | UTC, interval_start | data_quality |  | FPI fast-survey electron (DES) temperature perpendicular to B. |
+| electron_energy_flux | time, energy_bin | eV/(cm^2 s sr eV) |  |  | UTC, interval_start | data_quality |  | FPI fast-survey electron (DES) omnidirectional differential energy flux versus energy; the energy table is the (time, energy_bin) coordinate 'energy' in eV. |
+
 ## wind / mfi
 
 | name | dims | units | dtype | frame | time | quality | aliases | description |

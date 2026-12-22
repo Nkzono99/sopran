@@ -12,6 +12,7 @@ Each data page describes variable dimensions, units, and frames, where the data 
 | [KAGUYA LRS](kaguya/lrs.md) | `spn.kaguya.lrs` | Yes, DARTS | Yes | Electric field level, power spectral density | Yes | — |
 | [ARTEMIS](artemis.md) | `spn.artemis` | ○ SPDF | ○ | — | Source files only | — |
 | [THEMIS](themis.md) | `spn.themis` | ○ SPDF | ○ | — | Source files only | — |
+| [MMS](mms.md) | `spn.mms` | SPDF | Yes | FGM field, FPI ion and electron moments (four spacecraft) | Source files only | — |
 | [Lunar Prospector](lunar-prospector.md) | `spn.lunar_prospector` | ○ PDS PPI | ○ | — | Source files only | — |
 | [Blue Ghost 1 LMS](blue-ghost.md) | `spn.blue_ghost.lms` | ○ PDS PPI | ○ | Archive-calibrated magnetic and electric fields | Source files only | — |
 | [Chandrayaan-1 SARA and M³](chandrayaan1.md) | `spn.chandrayaan1` | ESA PSA and NASA PDS | Yes | EDR counts, reflectance | Source files only | — |

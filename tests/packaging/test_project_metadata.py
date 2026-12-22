@@ -68,6 +68,7 @@ def test_extras_list_only_packages_that_sopran_imports() -> None:
         "im1",
         "kaguya",
         "maven",
+        "mms",
         "moon",
         "pds",
         "psp",
