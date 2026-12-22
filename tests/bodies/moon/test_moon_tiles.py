@@ -2,7 +2,9 @@
 
 The providers (JAXA DARTS, imbrium.mit.edu) are not contacted. Tiles are synthetic
 PDS3 label + image pairs on the real tile names, with a coarse grid in place of the
-real 4096 or 512 pixels per degree so that whole tiles stay small.
+real 4096 or 512 pixels per degree so that whole tiles stay small. Their labels keep
+the structure of the real ones: KAGUYA TC gives pixel centres on the tile edges and a
+``DUMMY`` value, SLDEM2015 nests ``^IMAGE`` in an ``UNCOMPRESSED_FILE`` object.
 """
 
 from __future__ import annotations
@@ -43,69 +45,88 @@ def write_tile(
     files: tiled.TileFiles,
     tile: TileBounds,
     *,
+    product: str = "tc",
     ppd: int = PPD,
-    sample_type: str = "MSB_INTEGER",
-    unit: str = "METER",
-    radius_km: float | None = None,
     missing_at: tuple[int, int] | None = None,
     lines: int | None = None,
 ) -> None:
-    """Write a PDS3 label and image for ``tile`` under ``directory`` (the provider root)."""
+    """Write a PDS3 label and image for ``tile`` under ``directory`` (the provider root).
+
+    ``product="tc"`` follows the KAGUYA TC DTM MAP labels (16-bit metres, first pixel
+    centred on the tile's north-west corner), ``"sldem"`` the SLDEM2015 labels (32-bit
+    kilometres with the reference radius as ``OFFSET``, pixel edges on the tile edges).
+    """
 
     rows = int(round((tile.lat_max - tile.lat_min) * ppd))
     columns = int(round((tile.lon_max - tile.lon_min) * ppd))
-    lat = tile.lat_max - (np.arange(rows) + 0.5) / ppd
-    lon = tile.lon_min + (np.arange(columns) + 0.5) / ppd
+    centre = 0.0 if product == "tc" else 0.5
+    lat = tile.lat_max - (np.arange(rows) + centre) / ppd
+    lon = tile.lon_min + (np.arange(columns) + centre) / ppd
     metres = height(lat[:, None], lon[None, :])
-    scale_km = unit == "KILOMETER"
-    if sample_type == "PC_REAL":
-        values = metres / 1000.0 if scale_km else metres
-        if radius_km is not None:
-            values = values + radius_km
-        data = values.astype("<f4")
-        scaling, offset, missing = 1.0, 0.0, -3.4028226550889045e38
-        bits = 32
+    name = files.data.rsplit("/", 1)[-1]
+    if product == "tc":
+        data = np.round(metres / 0.5).astype(">i2")  # 0.5 m steps
+        dummy = -9999
+        image_object = f"""  BANDS = 1
+  SAMPLE_TYPE = MSB_INTEGER
+  SAMPLE_BITS = 16
+  UNIT = "METER"
+  SCALING_FACTOR = 0.5
+  OFFSET = 0.0
+  DUMMY = {dummy}"""
+        head = f'RECORD_TYPE = "UNDEFINED"\n^IMAGE = ("{name}", 1 <BYTES>)'
+        tail = ""
+        system = "PLANETOCENTRIC"
+        bounds = (tile.lat_max, tile.lat_min + 1 / ppd, tile.lon_min, tile.lon_max - 1 / ppd)
+        centre_lon = 0.0
     else:
-        # 0.5 m steps around zero, like LOLA LDEM integer tiles.
-        data = np.round(metres / 0.5).astype(">i2")
-        scaling, offset, missing = 0.5, 0.0, -32768
-        bits = 16
+        data = (metres / 1000.0).astype("<f4")
+        dummy = -3.4028226550889045e38
+        image_object = f"""  SAMPLE_TYPE = PC_REAL
+  SAMPLE_BITS = 32
+  UNIT = KILOMETER
+  SCALING_FACTOR = 1
+  OFFSET = 1737.4
+  MISSING_CONSTANT = {dummy}"""
+        head = f"""OBJECT = UNCOMPRESSED_FILE
+FILE_NAME = "{name}"
+RECORD_TYPE = FIXED_LENGTH
+FILE_RECORDS = {rows}
+RECORD_BYTES = {columns * 4}
+^IMAGE = "{name}"
+"""
+        tail = "END_OBJECT = UNCOMPRESSED_FILE"
+        system = "MEAN EARTH/POLAR AXIS OF DE421"
+        bounds = (tile.lat_max, tile.lat_min, tile.lon_min, tile.lon_max)
+        centre_lon = 180.0
     if missing_at is not None:
-        data[missing_at] = missing
+        data[missing_at] = dummy
     image_path = directory / files.data
     image_path.parent.mkdir(parents=True, exist_ok=True)
     image_path.write_bytes(data.tobytes())
-    projection_radius = f"  A_AXIS_RADIUS = {radius_km} <KM>\n" if radius_km else ""
-    label = f"""PDS_VERSION_ID = PDS3
-RECORD_TYPE = FIXED_LENGTH
-RECORD_BYTES = {columns * bits // 8}
-FILE_RECORDS = {rows}
-^IMAGE = ("{image_path.name}", 1)
+    label = f"""PDS_VERSION_ID = "PDS3"
+{head}
 OBJECT = IMAGE
   LINES = {lines if lines is not None else rows}
   LINE_SAMPLES = {columns}
-  BANDS = 1
-  SAMPLE_TYPE = {sample_type}
-  SAMPLE_BITS = {bits}
-  UNIT = {unit}
-  SCALING_FACTOR = {scaling}
-  OFFSET = {offset}
-  MISSING_CONSTANT = {missing}
-  OBJECT = IMAGE_MAP_PROJECTION
-    MAP_PROJECTION_TYPE = "SIMPLE CYLINDRICAL"
-    COORDINATE_SYSTEM_NAME = "MEAN EARTH/POLAR AXIS OF DE421"
-    POSITIVE_LONGITUDE_DIRECTION = EAST
-{projection_radius}    MAP_RESOLUTION = {ppd} <PIX/DEG>
-    MAXIMUM_LATITUDE = {tile.lat_max} <DEG>
-    MINIMUM_LATITUDE = {tile.lat_min} <DEG>
-    WESTERNMOST_LONGITUDE = {tile.lon_min} <DEG>
-    EASTERNMOST_LONGITUDE = {tile.lon_max} <DEG>
-    CENTER_LATITUDE = 0.0 <DEG>
-    CENTER_LONGITUDE = 180.0 <DEG>
-    LINE_PROJECTION_OFFSET = {tile.lat_max * ppd - 0.5}
-    SAMPLE_PROJECTION_OFFSET = {(180.0 - tile.lon_min) * ppd - 0.5}
-  END_OBJECT = IMAGE_MAP_PROJECTION
+{image_object}
 END_OBJECT = IMAGE
+{tail}
+OBJECT = IMAGE_MAP_PROJECTION
+  MAP_PROJECTION_TYPE = "SIMPLE CYLINDRICAL"
+  COORDINATE_SYSTEM_NAME = "{system}"
+  POSITIVE_LONGITUDE_DIRECTION = "EAST"
+  A_AXIS_RADIUS = 1737.4 <km>
+  MAP_RESOLUTION = {ppd} <pixel/deg>
+  MAXIMUM_LATITUDE = {bounds[0]:.6f} <deg>
+  MINIMUM_LATITUDE = {bounds[1]:.6f} <deg>
+  WESTERNMOST_LONGITUDE = {bounds[2]:.6f} <deg>
+  EASTERNMOST_LONGITUDE = {bounds[3]:.6f} <deg>
+  CENTER_LATITUDE = 0.0 <deg>
+  CENTER_LONGITUDE = {centre_lon} <deg>
+  LINE_PROJECTION_OFFSET = {tile.lat_max * ppd - centre}
+  SAMPLE_PROJECTION_OFFSET = {(centre_lon - tile.lon_min) * ppd - centre}
+END_OBJECT = IMAGE_MAP_PROJECTION
 END
 """
     (directory / files.label).write_text(label, encoding="ascii")
@@ -117,7 +138,7 @@ def coarse_tc(monkeypatch: pytest.MonkeyPatch) -> TiledSurfaceSource:
 
     source = replace(
         TILED_SURFACE_SOURCES["kaguya.tc.dtm_map_v2"],
-        grid=TileGrid(pixels_per_degree=PPD, tile_lat_deg=3.0, tile_lon_deg=3.0),
+        grid=replace(TILED_SURFACE_SOURCES["kaguya.tc.dtm_map_v2"].grid, pixels_per_degree=PPD),
     )
     monkeypatch.setitem(TILED_SURFACE_SOURCES, "kaguya.tc.dtm_map_v2", source)
     return source
@@ -204,35 +225,52 @@ def test_tile_grid_window_uses_global_pixel_centres() -> None:
     np.testing.assert_allclose(strided.lon, [0.125, 1.125, 2.125])
 
 
+def test_gridline_window_gives_each_edge_pixel_to_one_tile() -> None:
+    grid = TileGrid(PPD, 3.0, 3.0, registration="gridline")
+    tile = TileBounds(0, 3, 357, 360)
+    region = spn.Region(lon=(357, 360), lat=(0, 3))
+
+    window = grid.window(region)
+
+    assert grid.tiles(region) == (tile,)
+    np.testing.assert_allclose(window.lat, 3.0 - np.arange(12) / PPD)
+    np.testing.assert_allclose(window.lon % 360.0, 357.0 + np.arange(12) / PPD)
+    whole_tile = slice(0, 12, 1)
+    assert grid.tile_slices(tile, window) == (whole_tile,) * 4
+    whole = grid.window(spn.Region(lon=(-180, 180), lat=(-90, 90), lon_domain="-180_180"))
+    assert whole.shape == grid.global_shape
+    assert (whole.lat[0], whole.lat[-1]) == (90.0, -90.0 + 1 / PPD)
+
+
 # PDS3 tile reading.
 
 
 @pytest.mark.parametrize(
-    ("sample_type", "unit", "radius_km"),
-    [("MSB_INTEGER", "METER", None), ("PC_REAL", "KILOMETER", 1737.4)],
+    ("product", "registration", "first_centre", "label_values"),
+    [("tc", "projection_offset", 0.0, "height"), ("sldem", "bounding_box", 0.5, "radius")],
 )
 def test_pds3_map_label_gives_geometry_and_scaled_values(
-    tmp_path: Path, sample_type: str, unit: str, radius_km: float | None
+    tmp_path: Path, product: str, registration: str, first_centre: float, label_values: str
 ) -> None:
     tile = TileBounds(-3, 0, 6, 9)
     files = tiled.TileFiles("t.img", "t.lbl")
-    write_tile(tmp_path, files, tile, sample_type=sample_type, unit=unit, radius_km=radius_km,
-               missing_at=(0, 0))
+    write_tile(tmp_path, files, tile, product=product, missing_at=(0, 0))
 
     image = read_pds3_map_label(tmp_path / "t.lbl")
 
     assert (image.lines, image.samples) == (12, 12)
-    assert image.data_file == "t.img"
-    assert image.pixel_registration == "bounding_box"
-    assert image.lat_bounds == (-3.0, 0.0)
-    assert image.lon_bounds == (6.0, 9.0)
+    assert (image.data_file, image.data_offset) == ("t.img", 0)
+    assert image.pixel_registration == registration
+    np.testing.assert_allclose(image.lat_centres, 0.0 - (np.arange(12) + first_centre) / PPD)
+    np.testing.assert_allclose(image.lon_centres, 6.0 + (np.arange(12) + first_centre) / PPD)
     values = image.read(tmp_path / "t.img", slice(0, 4), slice(2, 12, 3))
     assert values.shape == (4, 4)
-    assert np.isnan(image.read(tmp_path / "t.img")[0, 0])
+    whole = image.read(tmp_path / "t.img")
+    assert np.isnan(whole[0, 0]) and np.isnan(whole).sum() == 1
     metres, derived = tiled._to_height_m(values, image)
     expected = height(image.lat_centres[0:4, None], image.lon_centres[None, 2:12:3])
-    np.testing.assert_allclose(metres, expected, atol=0.6 if radius_km is None else 1.0)
-    assert derived["label_values"] == ("height" if radius_km is None else "radius")
+    np.testing.assert_allclose(metres, expected, atol=0.3)
+    assert derived == {"label_values": label_values, "reference_radius_km": 1737.4}
 
 
 def test_pds3_reader_refuses_a_truncated_image(tmp_path: Path) -> None:
@@ -286,8 +324,8 @@ def test_moon_dem_load_mosaics_tiles_and_crops_to_the_region(
         source="kaguya.tc.dtm_map_v2", region=region, download="never"
     )
 
-    np.testing.assert_allclose(dem.lat, 90.0 - (np.arange(352, 364) + 0.5) / PPD)
-    np.testing.assert_allclose(dem.lon, (np.arange(6, 18) + 0.5) / PPD)
+    np.testing.assert_allclose(dem.lat, 90.0 - np.arange(352, 365) / PPD)
+    np.testing.assert_allclose(dem.lon, np.arange(7, 18) / PPD)
     np.testing.assert_allclose(dem.values, height(dem.lat[:, None], dem.lon[None, :]), atol=0.3)
     assert dem.units == "m"
     assert dem.source == "kaguya.tc.dtm_map_v2"
@@ -295,10 +333,11 @@ def test_moon_dem_load_mosaics_tiles_and_crops_to_the_region(
     assert dem.missing == ()
     assert len(dem.metadata["tiles"]) == 4
     assert dem.metadata["height"] == {"label_values": "height", "reference_radius_km": 1737.4}
-    assert dem.metadata["labels"][0]["coordinate_system"] == "MEAN EARTH/POLAR AXIS OF DE421"
+    assert dem.metadata["labels"][0]["coordinate_system"] == "PLANETOCENTRIC"
+    assert dem.metadata["pixel_registration"] == "gridline"
     assert dem.metadata["region"]["lat"] == [-1.1, 2.1]
     assert all(path.startswith("raw/moon/darts-pds3/") for path in dem.metadata["source_files"])
-    assert dem.sample(lat=0.125, lon=3.125) == pytest.approx(float(height(0.125, 3.125)), abs=0.3)
+    assert dem.sample(lat=0.25, lon=3.25) == pytest.approx(float(height(0.25, 3.25)), abs=0.3)
 
 
 def test_moon_dem_load_across_longitude_zero_and_with_stride(
@@ -315,7 +354,7 @@ def test_moon_dem_load_across_longitude_zero_and_with_stride(
     coarse = moon.dem.load(source="kaguya.tc.dtm_map_v2", region=region, stride=2)
 
     assert dem.metadata["tiles"] == ["DTM_MAP_02_N03E000N00E003SC", "DTM_MAP_02_N03E357N00E360SC"]
-    assert dem.lon[0] == pytest.approx(-1.875) and dem.lon[-1] == pytest.approx(1.875)
+    assert dem.lon[0] == pytest.approx(-2.0) and dem.lon[-1] == pytest.approx(1.75)
     assert np.all(np.diff(dem.lon) > 0)
     np.testing.assert_allclose(dem.values, height(dem.lat[:, None], dem.lon[None, :]), atol=0.3)
     np.testing.assert_allclose(coarse.values, dem.values[::2, ::2])
@@ -335,7 +374,7 @@ def test_moon_dem_load_reports_missing_tiles_and_keeps_nan(
     with pytest.warns(UserWarning, match="not_downloaded|not in the Store"):
         dem = moon.dem.load(source="kaguya.tc.dtm_map_v2", region=region)
 
-    east = dem.lon > 3
+    east = dem.lon >= 3
     assert np.isnan(dem.values[:, east]).all()
     assert np.isfinite(dem.values[:, ~east]).sum() == dem.values[:, ~east].size - 1
     assert [unit.reason for unit in dem.missing] == ["not_downloaded"]
@@ -443,6 +482,24 @@ def test_sldem2015_tiles_are_a_dem_source(tmp_path: Path) -> None:
     assert plan.files[1].url.startswith("https://imbrium.mit.edu/DATA/SLDEM2015/TILES/FLOAT_IMG/")
 
 
+def test_sldem2015_tiles_load_heights_from_radii(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = TILED_SURFACE_SOURCES["lro.lola.sldem2015_512ppd_tiles"]
+    source = replace(source, grid=replace(source.grid, pixels_per_degree=PPD))
+    monkeypatch.setitem(TILED_SURFACE_SOURCES, source.source_id, source)
+    store = spn.Store(tmp_path)
+    region = spn.Region(lon=(44, 46), lat=(-1, 1))
+    for tile in source.tiles(region):
+        write_tile(provider_root(store, source), source.tile_files(tile), tile, product="sldem")
+
+    dem = spn.Moon(store=store, download="never").dem.load(source=source.source_id, region=region)
+
+    np.testing.assert_allclose(dem.lat, 1.0 - (np.arange(8) + 0.5) / PPD)
+    np.testing.assert_allclose(dem.values, height(dem.lat[:, None], dem.lon[None, :]), atol=0.3)
+    assert dem.metadata["pixel_registration"] == "area"
+
+
 @pytest.mark.network
 @pytest.mark.parametrize("source_id", sorted(TILED_SURFACE_SOURCES))
 def test_real_tile_labels_match_the_tile_grid(tmp_path: Path, source_id: str) -> None:
@@ -459,3 +516,5 @@ def test_real_tile_labels_match_the_tile_grid(tmp_path: Path, source_id: str) ->
     tiled._check_label(source, tile, image)
     image_name = files.data.rsplit("/", 1)[-1].lower()
     assert image.data_file is None or image.data_file.lower() == image_name
+    # KAGUYA TC marks pixels without data with DUMMY = -9999; SLDEM2015 has no such value.
+    assert image.missing_values == ((-9999.0,) if source_id == "kaguya.tc.dtm_map_v2" else ())

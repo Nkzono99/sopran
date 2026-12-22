@@ -95,6 +95,7 @@ class TiledSurfaceSource:
             "base_url": self.base_url,
             "pixels_per_degree": self.grid.pixels_per_degree,
             "tile_deg": [self.grid.tile_lat_deg, self.grid.tile_lon_deg],
+            "pixel_registration": self.grid.registration,
             "lat_coverage": list(self.grid.lat_coverage),
             "description": self.description,
             "landing_page": self.landing_page,
@@ -158,7 +159,10 @@ TILED_SURFACE_SOURCES: dict[str, TiledSurfaceSource] = {
         product="dem",
         provider="darts-pds3",
         base_url=DARTS_PDS3_BASE_URL,
-        grid=TileGrid(pixels_per_degree=4096, tile_lat_deg=3.0, tile_lon_deg=3.0),
+        # The labels give the corner pixels' centres on the tile's north and west edges.
+        grid=TileGrid(
+            pixels_per_degree=4096, tile_lat_deg=3.0, tile_lon_deg=3.0, registration="gridline"
+        ),
         tile_files=kaguya_tc_dtm_map_files,
         description=(
             "SELENE/KAGUYA Terrain Camera DTM MAP v2.0 (SLN-L-TC-5-DTM-MAP-V2.0): DTMs from "
@@ -242,13 +246,13 @@ def _check_label(source: TiledSurfaceSource, tile: TileBounds, image: Pds3MapIma
     ppd = source.grid.pixels_per_degree
     lines = int(round((tile.lat_max - tile.lat_min) * ppd))
     samples = int(round((tile.lon_max - tile.lon_min) * ppd))
-    half = 0.5 / ppd
+    first = source.grid.first_centre / ppd
     lat_ok = np.allclose(
         [image.lat_centres[0], image.lat_centres[-1]],
-        [tile.lat_max - half, tile.lat_min + half],
+        [tile.lat_max - first, tile.lat_min + 1.0 / ppd - first],
         atol=1e-3 / ppd,
     )
-    lon_first = (image.lon_centres[0] - (tile.lon_min + half) + 180.0) % 360.0 - 180.0
+    lon_first = (image.lon_centres[0] - (tile.lon_min + first) + 180.0) % 360.0 - 180.0
     if (
         abs(image.map_resolution - ppd) > 1e-9 * ppd
         or (image.lines, image.samples) != (lines, samples)
@@ -379,7 +383,7 @@ def load_tiled_raster(
             "tiles": [read.files.name for read in reads],
             "stride": stride,
             "pixels_per_degree": source.grid.pixels_per_degree / stride,
-            "pixel_registration": "area",
+            "pixel_registration": source.grid.registration,
             "height": datum,
             "labels": labels,
             "source_files": source_files,

@@ -39,7 +39,7 @@ plan = moon.dem.plan(source="kaguya.tc.dtm_map_v2", region=region)
 
 1. Select the tiles that overlap the region on the grid. Regions that cross 0° or 360° longitude are handled, and a neighbouring tile that only touches the region's edge is not selected.
 2. Following the download policy (default `missing`), fetch missing labels and images into `raw/moon/<provider>/<distributor path>`. If a tile's label is absent at the distributor, its image is not requested.
-3. Read the PDS3 label (with `pvl`) for lines, samples, sample type, `SCALING_FACTOR`, `OFFSET`, `MISSING_CONSTANT` and extent, and check that it matches the tile grid SOPRAN expects. A mismatch raises `DecodeError`.
+3. Read the PDS3 label (with `pvl`) for lines, samples, sample type, `SCALING_FACTOR`, `OFFSET`, the missing value (`MISSING_CONSTANT`, or `DUMMY` for TC) and extent, and check that it matches the tile grid SOPRAN expects. A mismatch raises `DecodeError`.
 4. Open the image with `numpy.memmap` and read only the rows and columns inside the region. Even with tiles of hundreds of MB to 1.4 GB, only the region is loaded into memory.
 5. Place each tile's values on the global pixel-centre grid. Areas of missing tiles stay NaN, and the reason is recorded in `dem.availability`.
 
@@ -69,6 +69,18 @@ paths = moon.dem.download_tiles(source="kaguya.tc.dtm_map_v2", region=region)
 
 `moon.dem.download(source=...)` is for single-file products and cannot be used with tiled products.
 
+## Pixel positions
+
+| `source` | First pixel of a tile | `metadata["pixel_registration"]` |
+|---|---|---|
+| `kaguya.tc.dtm_map_v2` | Centred on the tile's north and west edges | `gridline` |
+| `lro.lola.sldem2015_512ppd_tiles` | Edges on the tile's north and west edges (centre half a pixel inside) | `area` |
+
+TC DTM labels give the latitude and longitude of the corner pixels' centres (the distributor's LISM format description, version 1.3).
+`dem.lat` and `dem.lon` are pixel centres for both products.
+For the TC DTM, pixels on the region's south and east edges are left out, so a region with the bounds of one tile needs that tile only.
+TC DTM pixels without data (`DUMMY = -9999`) are NaN. In tiles near the poles they can exceed 70% of the pixels.
+
 ## File placement
 
 | `source` | Store location | Example |
@@ -87,7 +99,8 @@ The image format is read from the label, so reading is shared for any PDS3 simpl
 
 ## Limitations
 
-- The environment in which this was built could not reach DARTS or imbrium.mit.edu, so loading has not been checked against real tiles. File names were checked against the distributors' listings, and label handling is tested with synthetic PDS3 files. Run `python -m pytest -m network tests/bodies/moon/test_moon_tiles.py` to check against the real labels.
+- Loading was checked against two real tiles: the TC DTM at longitude 0–3° and latitude 0–3° (share of missing pixels and height statistics match its label), and the SLDEM2015 tile covering the same area. The label of every other tile is checked against the grid when it is loaded. Run `python -m pytest -m network tests/bodies/moon/test_moon_tiles.py` to check each product's first label.
+- TC DTM positions are not registered to the LOLA frame. At six places in three tiles, the same terrain was offset from SLDEM2015 by about 30 to 300 m horizontally, in directions that differ between tiles, and TC DTM heights were 14 to 27 m higher. To overlay LOLA or LRO observations, use SLDEM2015 or register the tile first.
 - Supported images are PDS3 simple-cylindrical with one band and no line prefix or suffix bytes. Polar stereographic tiles (KAGUYA `...PS`) are not supported.
 - Non-height tiled products such as KAGUYA Terrain Camera orthoimages (TCO_MAP) have no entry point yet.
 - Regions wider than 360° in longitude, or reading the whole Moon at once, are not intended uses.

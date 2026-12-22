@@ -11,6 +11,9 @@ Pixel centres follow the label's bounding box (``MAXIMUM_LATITUDE`` ...
 pixels at ``MAP_RESOLUTION``; otherwise they follow the projection offsets with
 the 0-based pixel-centre convention that GDAL's PDS driver uses
 (``lat = CENTER_LATITUDE + (LINE_PROJECTION_OFFSET - line) / MAP_RESOLUTION``).
+KAGUYA TC labels take the second path: their bounding box gives the centres of the
+corner pixels, and their offsets the centre of the upper-left pixel (LISM product
+format description, version 1.3).
 """
 
 from __future__ import annotations
@@ -48,7 +51,8 @@ _REAL_TYPES = {
     "REAL": ">f",
     "PC_REAL": "<f",
 }
-_MISSING_KEYS = ("MISSING_CONSTANT", "INVALID_CONSTANT", "NULL", "CORE_NULL")
+#: Label keywords that give a value without data; KAGUYA LISM maps write ``DUMMY``.
+_MISSING_KEYS = ("MISSING_CONSTANT", "INVALID_CONSTANT", "NULL", "CORE_NULL", "DUMMY")
 #: Length units of PDS labels and their size in metres.
 _METRES_PER_UNIT = {
     "M": 1.0,
@@ -267,12 +271,18 @@ def _dtype(sample_type: str, bits: int, path: Path) -> np.dtype[Any]:
 
 
 def _pointer(label: Any, path: Path) -> tuple[str | None, int]:
-    """Data file name and byte offset of ``^IMAGE``."""
+    """Data file name and byte offset of ``^IMAGE``.
 
-    pointer = label.get("^IMAGE")
-    record_bytes = int(_number(label.get("RECORD_BYTES", 1)))
-    if pointer is None:
+    The pointer is at the top level or, in SLDEM2015 labels, inside the
+    ``UNCOMPRESSED_FILE`` object together with its ``RECORD_BYTES``.
+    """
+
+    nested = [value for _key, value in label.items() if hasattr(value, "items")]
+    holder = next((item for item in (label, *nested) if "^IMAGE" in item), None)
+    if holder is None:
         raise DecodeError(f"{path} has no ^IMAGE pointer")
+    pointer = holder["^IMAGE"]
+    record_bytes = int(_number(holder.get("RECORD_BYTES", label.get("RECORD_BYTES", 1))))
 
     def offset_of(location: Any) -> int:
         units = str(getattr(location, "units", "") or "").upper()

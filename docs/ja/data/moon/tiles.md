@@ -39,7 +39,7 @@ plan = moon.dem.plan(source="kaguya.tc.dtm_map_v2", region=region)
 
 1. 格子から、領域に重なるタイルを選ぶ。経度0度・360度をまたぐ領域も扱い、タイルの端に接するだけの隣のタイルは選ばない。
 2. ダウンロード方針（既定`missing`）に従い、無いタイルのラベルと画像を`raw/moon/<provider>/<配布元のパス>`へ取得する。ラベルが配布元に無いタイルは、画像を取りに行かない。
-3. PDS3ラベル（`pvl`で読む）から行数・列数・サンプルの型・`SCALING_FACTOR`・`OFFSET`・`MISSING_CONSTANT`・範囲を読み、SOPRANが想定するタイルの格子と一致するかを確かめる。一致しなければ`DecodeError`。
+3. PDS3ラベル（`pvl`で読む）から行数・列数・サンプルの型・`SCALING_FACTOR`・`OFFSET`・欠損値（`MISSING_CONSTANT`、TCは`DUMMY`）・範囲を読み、SOPRANが想定するタイルの格子と一致するかを確かめる。一致しなければ`DecodeError`。
 4. 画像を`numpy.memmap`で開き、領域にかかる行と列だけを読む。1枚が数百MB〜1.4 GBでも、領域の分しかメモリに載せない。
 5. 全球の画素中心の格子の上で各タイルの値を置く。無いタイルの所はNaNのまま残し、理由を`dem.availability`に記録する。
 
@@ -69,6 +69,18 @@ paths = moon.dem.download_tiles(source="kaguya.tc.dtm_map_v2", region=region)
 
 `moon.dem.download(source=...)`は1ファイルの製品用で、タイルの製品には使えません。
 
+## 画素の位置
+
+| `source` | タイルの最初の画素 | `metadata["pixel_registration"]` |
+|---|---|---|
+| `kaguya.tc.dtm_map_v2` | 中心がタイルの北端と西端の線の上 | `gridline` |
+| `lro.lola.sldem2015_512ppd_tiles` | 端がタイルの北端と西端（中心は半画素内側） | `area` |
+
+TC DTMのラベルは四隅の画素の中心の緯度・経度を書いています（配布元のLISMフォーマット説明書 1.3版）。
+`dem.lat`・`dem.lon`はどちらの製品でも画素の中心です。
+TC DTMでは領域の南端と東端の線上の画素を含めないので、タイルと同じ範囲の領域は、そのタイル1枚だけで読めます。
+TC DTMのデータの無い画素（`DUMMY = -9999`）はNaNです。極に近いタイルでは画素の7割を超えることがあります。
+
 ## ファイルの置き場所
 
 | `source` | Storeの場所 | 例 |
@@ -87,7 +99,8 @@ paths = moon.dem.download_tiles(source="kaguya.tc.dtm_map_v2", region=region)
 
 ## 制約
 
-- この実装を作った環境からはDARTSとimbrium.mit.eduに接続できず、実際のタイルでは読み込みを確かめていません。ファイル名は配布元の一覧と照らし、ラベルの解釈は合成したPDS3ファイルで試験しています。実際のラベルとの照合は`python -m pytest -m network tests/bodies/moon/test_moon_tiles.py`で行えます。
+- 実際のタイルで確かめたのは、経度0〜3度・緯度0〜3度のTC DTM（欠損の割合と標高の統計がラベルと一致）と、同じ領域のSLDEM2015です。ほかのタイルのラベルとの照合は、読み込むたびに行います。各製品の最初のラベルは`python -m pytest -m network tests/bodies/moon/test_moon_tiles.py`で確かめられます。
+- TC DTMの位置はLOLAの座標に合わせ直されていません。3枚のタイルの6か所でSLDEM2015と比べると、同じ地形が水平に約30〜300 m、向きもタイルごとに違ってずれ、標高はTC DTMが14〜27 m高くなりました。LOLAやLROの観測と重ねるときは、SLDEM2015を使うか、位置を合わせ直してください。
 - 対応するのはPDS3の単純円筒図法で、帯が1つ、行の前後に余分なバイトの無い画像です。極域の極ステレオ図法のタイル（KAGUYAの`...PS`）は未対応です。
 - KAGUYA地形カメラのオルソ画像（TCO_MAP）など、標高以外のタイル製品はまだ入口がありません。
 - 経度方向に360度を超える領域や、一度に全球を読む使い方は想定していません。

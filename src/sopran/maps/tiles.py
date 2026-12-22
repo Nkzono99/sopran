@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import ceil, floor, isclose
+from typing import Literal
 
 import numpy as np
 
@@ -66,13 +67,17 @@ class TileGrid:
     ``pixels_per_degree`` is the grid resolution, ``tile_lat_deg`` and
     ``tile_lon_deg`` the tile size, and ``lat_coverage`` the latitudes the product
     covers. Tile edges lie on multiples of the tile size from latitude -90 and
-    longitude 0; pixel edges lie on the tile edges (area registration).
+    longitude 0. ``registration`` says where the pixels lie: with ``"area"`` pixel
+    edges lie on the tile edges, so the first centre is half a pixel inside; with
+    ``"gridline"`` the first row and column are centred on the tile's north and west
+    edges, and the south and east edges belong to the neighbouring tiles.
     """
 
     pixels_per_degree: int
     tile_lat_deg: float
     tile_lon_deg: float
     lat_coverage: tuple[float, float] = (-90.0, 90.0)
+    registration: Literal["area", "gridline"] = "area"
 
     def __post_init__(self) -> None:
         if self.pixels_per_degree <= 0:
@@ -80,6 +85,12 @@ class TileGrid:
         for size, span in ((self.tile_lat_deg, 180.0), (self.tile_lon_deg, 360.0)):
             if size <= 0 or not isclose(span / size, round(span / size)):
                 raise ValueError("tile sizes must divide 180 (latitude) and 360 (longitude)")
+
+    @property
+    def first_centre(self) -> float:
+        """Centre of a tile's first row and column, in pixels from its north and west edges."""
+
+        return 0.5 if self.registration == "area" else 0.0
 
     @property
     def global_shape(self) -> tuple[int, int]:
@@ -112,18 +123,23 @@ class TileGrid:
         )
 
     def window(self, region: Region, *, stride: int = 1) -> GridWindow:
-        """Global pixel centres inside ``region``, every ``stride``-th pixel of the grid."""
+        """Global pixel centres inside ``region``, every ``stride``-th pixel of the grid.
+
+        On a ``"gridline"`` grid the region's south and east edges are exclusive, so that
+        a region with the bounds of one tile takes the pixels of that tile only.
+        """
 
         _check_region(region)
         if stride < 1:
             raise ValueError("stride must be a positive integer")
         ppd = self.pixels_per_degree
+        centre = self.first_centre
         north = min(region.lat[1], self.lat_coverage[1])
         south = max(region.lat[0], self.lat_coverage[0])
-        first_row = ceil((90.0 - north) * ppd - 0.5 - _EPSILON)
-        last_row = floor((90.0 - south) * ppd - 0.5 + _EPSILON)
+        first_row = ceil((90.0 - north) * ppd - centre - _EPSILON)
+        last_row = self._last_index((90.0 - south) * ppd)
         rows = _aligned(first_row, last_row, stride)
-        lat = 90.0 - (rows + 0.5) / ppd
+        lat = 90.0 - (rows + centre) / ppd
         output_domain = (
             ("-180_180" if region.lon_domain == "0_360" else "0_360")
             if region.crosses_lon_boundary
@@ -132,11 +148,11 @@ class TileGrid:
         start, stop = region.to_lon_domain("0_360").lon
         if stop < start or (stop == start and region.lon_span >= 360.0):
             stop += 360.0
-        first_column = ceil(start * ppd - 0.5 - _EPSILON)
-        last_column = floor(stop * ppd - 0.5 + _EPSILON)
+        first_column = ceil(start * ppd - centre - _EPSILON)
+        last_column = self._last_index(stop * ppd)
         unwrapped = _aligned(first_column, last_column, stride)
         columns = unwrapped % (360 * ppd)
-        lon = (unwrapped + 0.5) / ppd
+        lon = (unwrapped + centre) / ppd
         lon = (lon + 180.0) % 360.0 - 180.0 if output_domain == "-180_180" else lon % 360.0
         if lon.size > 1 and np.any(np.diff(lon) <= 0):
             raise ValueError(
@@ -144,6 +160,13 @@ class TileGrid:
                 f"{output_domain}; split the region"
             )
         return GridWindow(rows, columns, lat, lon, output_domain, stride)
+
+    def _last_index(self, edge: float) -> int:
+        """Last pixel whose centre lies before ``edge`` (pixels from the grid's origin)."""
+
+        if self.registration == "area":
+            return floor(edge - self.first_centre + _EPSILON)
+        return ceil(edge - _EPSILON) - 1
 
     def tile_slices(
         self, tile: TileBounds, window: GridWindow
@@ -197,6 +220,8 @@ def _lon_intervals(region: Region) -> list[tuple[float, float]]:
         return [(start, stop)]
     if stop == start:
         return [(0.0, 360.0)]
+    if stop == 0.0:  # the region ends at longitude 360
+        return [(start, 360.0)]
     return [(start, 360.0), (0.0, stop)]
 
 
